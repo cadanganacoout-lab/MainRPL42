@@ -80,13 +80,19 @@ const UI = {
     "motivationAriaLabel": "Motivasi kelas"
   },
   "spotlights": {
+    "galleryEyebrow": "Momen kelas",
     "galleryTitle": "Sorotan Galeri",
+    "galleryDescription": "Momen kebersamaan, kegiatan, dan karya siswa XI RPL.",
+    "galleryCountLabel": "foto di galeri",
     "galleryLinkLabel": "Jelajahi semua foto",
     "galleryLink": "#/galeri",
+    "videoEyebrow": "Cerita kelas",
     "videoTitle": "Sorotan Video",
+    "videoDescription": "Cerita kegiatan dan karya kelas dalam format video.",
+    "videoCountLabel": "video tersedia",
     "videoLinkLabel": "Lihat semua video",
     "videoLink": "#/video",
-    "videoAriaLabel": "Carousel video kelas"
+    "videoAriaLabel": "Sorotan video kelas"
   },
   "footer": {
     "message": "Belajar bersama, bertumbuh lewat karya.",

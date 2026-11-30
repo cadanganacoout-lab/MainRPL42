@@ -240,7 +240,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
           assert.ok(await page.$('.welcome-gallery-loading'), 'Welcome gallery shows skeletons while database photos load.');
           assert.equal(
             await page.$$eval('.gallery-highlight-card--skeleton', cards => cards.length),
-            7,
+            5,
             'Gallery spotlights reserve their layout while database photos load.'
           );
           await page.waitForSelector(
@@ -393,8 +393,8 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               '.gallery-highlight-card img',
               images => images.map(image => image.getAttribute('src'))
             );
-            assert.equal(gallerySources.length, 7, 'Home page renders seven bento gallery highlights.');
-            assert.equal(new Set(gallerySources).size, 7, 'Gallery highlights use distinct photos.');
+            assert.equal(gallerySources.length, 5, 'Home page renders five gallery collage highlights.');
+            assert.equal(new Set(gallerySources).size, 5, 'Gallery highlights use distinct photos.');
             assert.ok(
               gallerySources.every(source => browserPhotos.some(photo => photo.url === source)),
               'Gallery highlights use only photos returned by the database API.'
@@ -426,42 +426,50 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               title: card.querySelector('strong')?.textContent.trim(),
               poster: card.querySelector('img')?.getAttribute('src')
             })));
-            assert.equal(videoCards.length, 7, 'Video spotlight shows seven representative thumbnails.');
+            assert.equal(videoCards.length, 5, 'Video spotlight shows five representative thumbnails.');
             assert.equal(
               new Set(videoCards.map(card => card.href)).size,
-              7,
+              5,
               'Each video card links to a distinct video.'
             );
             assert.ok(
               videoCards.every(card => card.href?.startsWith('#/video?id=') && card.title && card.poster),
               'Video cards keep their titles, posters, and direct playback links.'
             );
-            const spotlightBento = await page.evaluate(() => {
+            const spotlightCollage = await page.evaluate(() => {
               const measure = (layoutSelector, gridSelector, cardSelector) => {
                 const layout = document.querySelector(layoutSelector);
                 const grid = document.querySelector(gridSelector);
                 const cards = [...document.querySelectorAll(cardSelector)];
                 const featured = cards[0];
-                const wide = cards[1];
-                const standard = cards[3];
+                const topRight = cards[1];
+                const bottomLeft = cards[3];
+                const bottomWide = cards[4];
                 const layoutBounds = layout.getBoundingClientRect();
                 const gridStyle = getComputedStyle(grid);
                 const featuredBounds = featured.getBoundingClientRect();
-                const wideBounds = wide.getBoundingClientRect();
-                const standardBounds = standard.getBoundingClientRect();
+                const topRightBounds = topRight.getBoundingClientRect();
+                const bottomLeftBounds = bottomLeft.getBoundingClientRect();
+                const bottomWideBounds = bottomWide.getBoundingClientRect();
+                const copyBounds = layout.querySelector('.spotlight-copy').getBoundingClientRect();
+                const gridBounds = grid.getBoundingClientRect();
                 return {
                   layoutHeight: layoutBounds.height,
                   viewportHeight: window.innerHeight,
                   gridColumns: gridStyle.gridTemplateColumns.split(' ').length,
                   gridRows: gridStyle.gridTemplateRows.split(' ').length,
+                  copyRight: copyBounds.right,
+                  gridLeft: gridBounds.left,
+                  gridWidth: gridBounds.width,
+                  gridHeight: gridBounds.height,
                   featuredWidth: featuredBounds.width,
                   featuredHeight: featuredBounds.height,
-                  wideWidth: wideBounds.width,
-                  wideHeight: wideBounds.height,
-                  standardWidth: standardBounds.width,
-                  standardHeight: standardBounds.height,
+                  topRightWidth: topRightBounds.width,
+                  topRightHeight: topRightBounds.height,
+                  bottomLeftWidth: bottomLeftBounds.width,
+                  bottomWideWidth: bottomWideBounds.width,
                   featuredClassName: featured.className,
-                  wideClassName: wide.className
+                  bottomWideClassName: bottomWide.className
                 };
               };
               return {
@@ -469,22 +477,25 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
                 video: measure('.video-spotlight-layout', '.video-highlight-grid', '.video-highlight-card')
               };
             });
-            for (const [section, layout] of Object.entries(spotlightBento)) {
-              assert.equal(layout.gridColumns, 4, `${section} uses a 4-column bento grid on desktop.`);
-              assert.equal(layout.gridRows, 3, `${section} uses a 3-row bento grid on desktop.`);
+            for (const [section, layout] of Object.entries(spotlightCollage)) {
+              assert.equal(layout.gridColumns, 3, `${section} uses a three-column collage on desktop.`);
+              assert.equal(layout.gridRows, 3, `${section} uses a three-row collage on desktop.`);
               assert.ok(
-                layout.layoutHeight <= layout.viewportHeight - 65,
-                `${section} fits within calc(100vh - 70px) on desktop: ${JSON.stringify(layout)}`
+                layout.layoutHeight < layout.viewportHeight - 100,
+                `${section} keeps the collage compact on desktop: ${JSON.stringify(layout)}`
               );
               assert.ok(
-                layout.featuredWidth > layout.standardWidth * 1.7 &&
-                  layout.featuredHeight > layout.standardHeight * 1.7,
-                `${section} lead card spans 2x2: ${JSON.stringify(layout)}`
+                layout.copyRight < layout.gridLeft && layout.gridWidth > 0 && layout.gridHeight > 0,
+                `${section} keeps its copy beside the collage: ${JSON.stringify(layout)}`
               );
               assert.ok(
-                layout.wideWidth > layout.standardWidth * 1.7 &&
-                  layout.featuredHeight > layout.wideHeight * 1.7,
-                `${section} side cards span 2x1: ${JSON.stringify(layout)}`
+                layout.featuredWidth > layout.topRightWidth * 1.8 &&
+                  layout.featuredHeight > layout.topRightHeight * 1.8,
+                `${section} lead image spans two columns and rows: ${JSON.stringify(layout)}`
+              );
+              assert.ok(
+                layout.bottomWideWidth > layout.bottomLeftWidth * 1.8,
+                `${section} bottom card spans two columns.`
               );
               assert.match(
                 layout.featuredClassName,
@@ -492,9 +503,9 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
                 `${section} lead card receives its featured layout class.`
               );
               assert.match(
-                layout.wideClassName,
-                /--wide/,
-                `${section} side card receives its wide layout class.`
+                layout.bottomWideClassName,
+                /--bottom-wide/,
+                `${section} bottom card receives its wide layout class.`
               );
             }
             await page.evaluate(() => document.getElementById('gallery-spotlight').scrollIntoView({
@@ -502,7 +513,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               behavior: 'instant'
             }));
             await page.screenshot({
-              path: path.join(SCREENSHOT_DIR, 'home-bento-desktop.png'),
+              path: path.join(SCREENSHOT_DIR, 'home-collage-desktop.png'),
               fullPage: false
             });
             await page.evaluate(() => document.getElementById('video-spotlight').scrollIntoView({
@@ -510,7 +521,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               behavior: 'instant'
             }));
             await page.screenshot({
-              path: path.join(SCREENSHOT_DIR, 'home-video-bento-desktop.png'),
+              path: path.join(SCREENSHOT_DIR, 'home-video-collage-desktop.png'),
               fullPage: false
             });
             await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'no-preference'}]);
@@ -742,7 +753,10 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
           await page.setViewport({width: 390, height: 844});
           if (route === 'beranda') {
             await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
-            await wait(150);
+            await page.waitForFunction(
+              () => document.querySelector('.welcome-gallery').classList.contains('welcome-gallery--dual'),
+              {timeout: 5000}
+            );
             const mobileGalleryStreams = await page.$$eval(
               '.welcome-gallery-stream',
               streams => streams.map(stream => ({
@@ -801,18 +815,40 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
           if (route === 'beranda') {
             const mobileSpotlight = await page.evaluate(() => ({
               galleryColumns: getComputedStyle(document.querySelector('.gallery-highlight-stage')).gridTemplateColumns.split(' ').length,
-              galleryFeaturedWidth: document.querySelector('.gallery-highlight-card').getBoundingClientRect().width,
+              galleryCopyBottom: document.querySelector('.gallery-highlight-layout .spotlight-copy').getBoundingClientRect().bottom,
+              galleryGridTop: document.querySelector('.gallery-highlight-stage').getBoundingClientRect().top,
+              galleryGridWidth: document.querySelector('.gallery-highlight-stage').getBoundingClientRect().width,
               videoColumns: getComputedStyle(document.querySelector('.video-highlight-grid')).gridTemplateColumns.split(' ').length,
-              videoFeaturedWidth: document.querySelector('.video-highlight-card').getBoundingClientRect().width,
+              videoCopyBottom: document.querySelector('.video-spotlight-layout .spotlight-copy').getBoundingClientRect().bottom,
+              videoGridTop: document.querySelector('.video-highlight-grid').getBoundingClientRect().top,
+              videoGridWidth: document.querySelector('.video-highlight-grid').getBoundingClientRect().width,
               viewport: window.innerWidth
             }));
-            assert.equal(mobileSpotlight.galleryColumns, 2);
-            assert.equal(mobileSpotlight.videoColumns, 2);
+            assert.equal(mobileSpotlight.galleryColumns, 3);
+            assert.equal(mobileSpotlight.videoColumns, 3);
             assert.ok(
-              mobileSpotlight.galleryFeaturedWidth < mobileSpotlight.viewport &&
-                mobileSpotlight.videoFeaturedWidth < mobileSpotlight.viewport,
-              `Mobile bento cards should fit the layout container: ${JSON.stringify(mobileSpotlight)}`
+              mobileSpotlight.galleryGridWidth < mobileSpotlight.viewport &&
+                mobileSpotlight.videoGridWidth < mobileSpotlight.viewport &&
+                mobileSpotlight.galleryCopyBottom <= mobileSpotlight.galleryGridTop &&
+                mobileSpotlight.videoCopyBottom <= mobileSpotlight.videoGridTop,
+              `Mobile spotlights stack copy above their collages without overflow: ${JSON.stringify(mobileSpotlight)}`
             );
+            await page.evaluate(() => document.getElementById('gallery-spotlight').scrollIntoView({
+                block: 'start',
+                behavior: 'instant'
+            }));
+            await page.screenshot({
+                path: path.join(SCREENSHOT_DIR, 'home-collage-mobile.png'),
+                fullPage: false
+            });
+            await page.evaluate(() => document.getElementById('video-spotlight').scrollIntoView({
+                block: 'start',
+                behavior: 'instant'
+            }));
+            await page.screenshot({
+                path: path.join(SCREENSHOT_DIR, 'home-video-collage-mobile.png'),
+                fullPage: false
+            });
           }
           stage = 'mobile navigation menu';
           await page.click('.menu-toggle');

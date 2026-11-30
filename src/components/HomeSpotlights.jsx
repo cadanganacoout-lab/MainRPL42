@@ -2,8 +2,8 @@ import React, { useEffect, useMemo, useState } from "react";
 import { UI } from "../data/class-data.js";
 import { apiRequest } from "../lib/api.js";
 
-const GALLERY_HIGHLIGHT_COUNT = 7;
-const VIDEO_HIGHLIGHT_COUNT = 7;
+const GALLERY_HIGHLIGHT_COUNT = 5;
+const VIDEO_HIGHLIGHT_COUNT = 5;
 
 function selectVideoHighlights(videos) {
   return videos.length <= VIDEO_HIGHLIGHT_COUNT
@@ -26,21 +26,36 @@ function createGalleryHighlights(photos) {
   return [randomTopLeftPhoto, ...selectedPhotos.slice(1)];
 }
 
-function getBentoModifierClass(prefix, index, hasBentoSlots) {
-  if (!hasBentoSlots) return "";
+function getCollageModifierClass(prefix, index, count) {
+  if (count === 1) return `${prefix}--solo`;
+  if (count === 2) return `${prefix}--half`;
   if (index === 0) return `${prefix}--featured`;
-  if (index === 1 || index === 2) return `${prefix}--wide`;
-  return "";
+  if (index === 1) return `${prefix}--top-right`;
+  if (index === 2) return `${prefix}--middle-right`;
+  if (count === 4 && index === 3) return `${prefix}--bottom-wide`;
+  if (index === 3) return `${prefix}--bottom-left`;
+  return `${prefix}--bottom-wide`;
 }
 
-function GalleryHighlightCard({ photo, index, hasBentoSlots }) {
+function SpotlightMetric({ count, label, loading }) {
+  return (
+    <dl className="spotlight-metrics">
+      <div>
+        <dd>{loading ? "…" : count}</dd>
+        <dt>{label}</dt>
+      </div>
+    </dl>
+  );
+}
+
+function GalleryHighlightCard({ photo, index, count }) {
   const [imageStatus, setImageStatus] = useState("loading");
 
   return (
     <figure
       className={[
         "gallery-highlight-card",
-        getBentoModifierClass("gallery-highlight-card", index, hasBentoSlots),
+        getCollageModifierClass("gallery-highlight-card", index, count),
         imageStatus === "loaded" && "is-loaded",
         imageStatus === "loading" && "is-image-loading",
         imageStatus === "error" && "has-image-error",
@@ -72,52 +87,62 @@ function GalleryHighlightCard({ photo, index, hasBentoSlots }) {
 
 function GalleryHighlights({ photos, status }) {
   const highlights = useMemo(() => createGalleryHighlights(photos), [photos]);
+  const gridCount = status === "loading" ? GALLERY_HIGHLIGHT_COUNT : highlights.length;
 
   return (
     <section id="gallery-spotlight" className="home-spotlight home-gallery-spotlight" aria-labelledby="gallery-spotlight-title" tabIndex="-1">
       <div className="gallery-highlight-layout" aria-busy={status === "loading"}>
-        <div className="spotlight-section-header">
+        <div className="spotlight-copy">
+          <span className="spotlight-kicker">{UI.spotlights.galleryEyebrow}</span>
           <div className="spotlight-heading">
             <h2 id="gallery-spotlight-title">{UI.spotlights.galleryTitle}</h2>
           </div>
-          <a className="spotlight-link" href={UI.spotlights.galleryLink}>{UI.spotlights.galleryLinkLabel}</a>
-        </div>
-        <div className="gallery-highlight-stage">
-        {status === "loading" && (
-          <>
-            <span className="visually-hidden" role="status">Memuat foto galeri…</span>
-            {Array.from({ length: GALLERY_HIGHLIGHT_COUNT }, (_, index) => (
-              <figure
-                className={[
-                  "gallery-highlight-card",
-                  "gallery-highlight-card--skeleton",
-                  getBentoModifierClass("gallery-highlight-card", index, true),
-                ].filter(Boolean).join(" ")}
-                key={index}
-                aria-hidden="true"
-                style={{ "--spotlight-index": index }}
-              >
-                <span className="home-photo-skeleton" />
-                <figcaption><span className="gallery-highlight-caption-skeleton" /></figcaption>
-              </figure>
-            ))}
-          </>
-        )}
-        {status === "ready" && highlights.map((photo, index) => (
-          <GalleryHighlightCard
-            photo={photo}
-            index={index}
-            hasBentoSlots={highlights.length > 2}
-            key={photo.id || photo.url}
+          <p className="spotlight-lede">{UI.spotlights.galleryDescription}</p>
+          <a className="spotlight-link" href={UI.spotlights.galleryLink}>
+            {UI.spotlights.galleryLinkLabel}
+          </a>
+          <SpotlightMetric
+            count={photos.length}
+            label={UI.spotlights.galleryCountLabel}
+            loading={status === "loading"}
           />
-        ))}
-        {status !== "loading" && highlights.length === 0 && (
-          <p className="gallery-highlight-empty" role={status === "error" ? "alert" : "status"}>
-            {status === "error"
-              ? "Foto galeri belum dapat dimuat."
-              : "Belum ada foto galeri."}
-          </p>
-        )}
+        </div>
+        <div className="gallery-highlight-stage" data-count={gridCount}>
+          {status === "loading" && (
+            <>
+              <span className="visually-hidden" role="status">Memuat foto galeri…</span>
+              {Array.from({ length: GALLERY_HIGHLIGHT_COUNT }, (_, index) => (
+                <figure
+                  className={[
+                    "gallery-highlight-card",
+                    "gallery-highlight-card--skeleton",
+                    getCollageModifierClass("gallery-highlight-card", index, GALLERY_HIGHLIGHT_COUNT),
+                  ].join(" ")}
+                  key={index}
+                  aria-hidden="true"
+                  style={{ "--spotlight-index": index }}
+                >
+                  <span className="home-photo-skeleton" />
+                  <figcaption><span className="gallery-highlight-caption-skeleton" /></figcaption>
+                </figure>
+              ))}
+            </>
+          )}
+          {status === "ready" && highlights.map((photo, index) => (
+            <GalleryHighlightCard
+              photo={photo}
+              index={index}
+              count={highlights.length}
+              key={photo.id || photo.url}
+            />
+          ))}
+          {status !== "loading" && highlights.length === 0 && (
+            <p className="gallery-highlight-empty" role={status === "error" ? "alert" : "status"}>
+              {status === "error"
+                ? "Foto galeri belum dapat dimuat."
+                : "Belum ada foto galeri."}
+            </p>
+          )}
         </div>
       </div>
     </section>
@@ -150,18 +175,49 @@ function VideoHighlights() {
   }, [retry]);
 
   const videoHighlights = selectVideoHighlights(videos);
+  const gridCount = status === "loading" && videoHighlights.length === 0
+    ? VIDEO_HIGHLIGHT_COUNT
+    : videoHighlights.length;
 
   return (
     <section id="video-spotlight" className="home-spotlight home-video-spotlight" aria-labelledby="video-spotlight-title" tabIndex="-1">
-      <div className="video-spotlight-layout">
-        <div className="spotlight-section-header video-spotlight-heading">
+      <div className="video-spotlight-layout" aria-busy={status === "loading"}>
+        <div className="spotlight-copy">
+          <span className="spotlight-kicker">{UI.spotlights.videoEyebrow}</span>
           <div className="spotlight-heading">
             <h2 id="video-spotlight-title">{UI.spotlights.videoTitle}</h2>
           </div>
-          <a className="spotlight-link" href={UI.spotlights.videoLink}>{UI.spotlights.videoLinkLabel}</a>
+          <p className="spotlight-lede">{UI.spotlights.videoDescription}</p>
+          <a className="spotlight-link" href={UI.spotlights.videoLink}>
+            {UI.spotlights.videoLinkLabel}
+          </a>
+          <SpotlightMetric
+            count={videos.length}
+            label={UI.spotlights.videoCountLabel}
+            loading={status === "loading"}
+          />
         </div>
-        <div className="video-highlight-grid">
-          {status === "loading" && <p className="gallery-highlight-empty" role="status">Memuat video…</p>}
+        <div className="video-highlight-grid" data-count={gridCount}>
+          {status === "loading" && videoHighlights.length === 0 && (
+            <>
+              <span className="visually-hidden" role="status">Memuat video…</span>
+              {Array.from({ length: VIDEO_HIGHLIGHT_COUNT }, (_, index) => (
+                <div
+                  className={[
+                    "video-highlight-card",
+                    "video-highlight-card--skeleton",
+                    getCollageModifierClass("video-highlight-card", index, VIDEO_HIGHLIGHT_COUNT),
+                  ].join(" ")}
+                  key={index}
+                  aria-hidden="true"
+                  style={{ "--spotlight-index": index }}
+                >
+                  <span className="video-highlight-media"><span className="home-photo-skeleton" /></span>
+                  <span className="video-highlight-info"><span className="video-highlight-title-skeleton" /></span>
+                </div>
+              ))}
+            </>
+          )}
           {status === "error" && (
             <div className="gallery-highlight-empty" role="alert">
               <p>Video belum dapat dimuat.</p>
@@ -174,8 +230,8 @@ function VideoHighlights() {
             <a
               className={[
                 "video-highlight-card",
-                getBentoModifierClass("video-highlight-card", index, videoHighlights.length > 2),
-              ].filter(Boolean).join(" ")}
+                getCollageModifierClass("video-highlight-card", index, videoHighlights.length),
+              ].join(" ")}
               href={`#/video?id=${encodeURIComponent(video.id)}`}
               key={video.id}
               style={{ "--spotlight-index": index }}
