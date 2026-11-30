@@ -16,7 +16,7 @@ export default defineConfig({
           recursive: true,
         });
         mkdirSync(resolve(__dirname, "dist", "js"), { recursive: true });
-        for (const file of ["data.js", "supabase-config.js"]) {
+        for (const file of ["data.js", "supabase-config.js", "theme-init.js"]) {
           copyFileSync(
             resolve(__dirname, "js", file),
             resolve(__dirname, "dist", "js", file),

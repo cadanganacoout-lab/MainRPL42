@@ -3,17 +3,7 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <script>
-      (function () {
-        try {
-          var savedTheme = localStorage.getItem("xirpl1-theme");
-          var theme = savedTheme === "light" || savedTheme === "dark" ? savedTheme : "dark";
-          document.documentElement.setAttribute("data-theme", theme);
-        } catch {
-          document.documentElement.setAttribute("data-theme", "dark");
-        }
-      })();
-    </script>
+    <script src="js/theme-init.js"></script>
     <title>Beranda — Kelas XI RPL</title>
     <meta name="description" content="Beranda kelas XI RPL: jadwal pelajaran, piket harian, dan info kelas." />
     <meta name="theme-color" content="#080b10" media="(prefers-color-scheme: dark)" />

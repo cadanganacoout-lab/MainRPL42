@@ -10,6 +10,7 @@ docs/
 supabase/
 mongodb/
 .claude/
+.continue/
 
 # Local environment variables and secrets
 .env
