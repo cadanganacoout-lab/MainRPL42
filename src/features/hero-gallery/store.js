@@ -6,6 +6,8 @@ export const useGallery = create(set => ({
   nearestIndex: 0,
   activeIndex: 0,
   hoverId: null,
+  infiniteScroll: false,
+  setInfiniteScroll: infiniteScroll => set({ infiniteScroll }),
   setNearestIndex: nearestIndex => set(state => ({
     nearestIndex,
     activeIndex: state.focusId ? state.activeIndex : nearestIndex,

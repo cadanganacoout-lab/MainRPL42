@@ -1,4 +1,5 @@
 import React, { useEffect } from "react";
+import { useState } from "react";
 import { Canvas, useThree } from "@react-three/fiber";
 import { PerformanceMonitor } from "@react-three/drei";
 import * as THREE from "three";
@@ -21,6 +22,7 @@ function AdaptiveDpr() {
 
 function Scene({ curve, artworks, walk, pointer, onOpenDetail }) {
   const detailId = useGallery(state => state.detailId);
+  const loopLength = curve.getLength();
 
   return (
     <>
@@ -35,6 +37,7 @@ function Scene({ curve, artworks, walk, pointer, onOpenDetail }) {
           index={index}
           key={artwork.item.id}
           walk={walk}
+          loopLength={loopLength}
           onOpenDetail={onOpenDetail}
         />
       ))}
@@ -72,31 +75,59 @@ export function GalleryCanvas({
   onPointerMissed,
 }) {
   const dpr = Math.min(window.devicePixelRatio || 1, CONFIG.maxDpr);
+  const [autoPaused, setAutoPaused] = useState(false);
+  const infiniteScroll = useGallery(state => state.infiniteScroll);
+
+  useEffect(() => {
+    walk.lastInteractionAt = Date.now();
+    if (infiniteScroll && walk.autoPaused) {
+      walk.autoPaused = false;
+      setAutoPaused(false);
+    }
+  }, [infiniteScroll, walk]);
+
+  function toggleAutoMotion() {
+    const nextPaused = !autoPaused;
+    walk.autoPaused = nextPaused;
+    walk.lastInteractionAt = Date.now();
+    setAutoPaused(nextPaused);
+  }
 
   return (
-    <Canvas
-      aria-hidden="true"
-      className="hero-gallery-scene"
-      camera={{ position: [0, CONFIG.eyeHeight, 0], fov: CONFIG.cameraFov, near: 0.1, far: 100 }}
-      dpr={[1, Math.min(dpr, window.innerWidth < 640 ? CONFIG.mobileMaxDpr : CONFIG.maxDpr)]}
-      frameloop={active ? "always" : "never"}
-      gl={{
-        antialias: true,
-        powerPreference: "high-performance",
-        toneMapping: THREE.ACESFilmicToneMapping,
-      }}
-      fallback={fallback}
-      onCreated={() => onReady?.()}
-      onPointerMissed={onPointerMissed}
-    >
-      <ContextMonitor onContextLost={onContextLost} />
-      <Scene
-        curve={curve}
-        artworks={artworks}
-        walk={walk}
-        pointer={pointer}
-        onOpenDetail={onOpenDetail}
-      />
-    </Canvas>
+    <div className="hero-gallery-scene-wrap">
+      <Canvas
+        aria-hidden="true"
+        className="hero-gallery-scene"
+        camera={{ position: [0, CONFIG.eyeHeight, 0], fov: CONFIG.cameraFov, near: 0.1, far: 100 }}
+        dpr={[1, Math.min(dpr, window.innerWidth < 640 ? CONFIG.mobileMaxDpr : CONFIG.maxDpr)]}
+        frameloop={active ? "always" : "never"}
+        gl={{
+          antialias: true,
+          powerPreference: "high-performance",
+          toneMapping: THREE.ACESFilmicToneMapping,
+        }}
+        fallback={fallback}
+        onCreated={() => onReady?.()}
+        onPointerMissed={onPointerMissed}
+      >
+        <ContextMonitor onContextLost={onContextLost} />
+        <Scene
+          curve={curve}
+          artworks={artworks}
+          walk={walk}
+          pointer={pointer}
+          onOpenDetail={onOpenDetail}
+        />
+      </Canvas>
+      <button
+        className="hero-gallery-motion-toggle"
+        type="button"
+        data-hero-control
+        aria-label={autoPaused ? "Lanjutkan gerakan otomatis kamera" : "Jeda gerakan otomatis kamera"}
+        onClick={toggleAutoMotion}
+      >
+        {autoPaused ? "Lanjutkan perjalanan" : "Jeda perjalanan"}
+      </button>
+    </div>
   );
 }

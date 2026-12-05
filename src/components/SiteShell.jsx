@@ -3,6 +3,7 @@ import { SITE, UI } from "../data/class-data.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { nextPathFromHash } from "../lib/navigation.js";
 import { CommentsSection } from "../pages/CommentsPage.jsx";
+import { useGallery } from "../features/hero-gallery/store";
 import classLogo from "../../asset/logo/logo-final.png";
 import schoolSlogan from "../../asset/logo/slogan.webp";
 
@@ -120,6 +121,28 @@ function ThemeToggle() {
       </svg>
       <svg className="icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z" />
+      </svg>
+    </button>
+  );
+}
+
+function InfiniteScrollToggle() {
+  const infiniteScroll = useGallery(state => state.infiniteScroll);
+
+  return (
+    <button
+      className="infinite-scroll-toggle"
+      type="button"
+      aria-label="Mode infinite scroll hero"
+      aria-pressed={infiniteScroll}
+      title={infiniteScroll ? "Matikan infinite scroll" : "Aktifkan infinite scroll"}
+      onClick={() => {
+        const state = useGallery.getState();
+        state.setInfiniteScroll(!state.infiniteScroll);
+      }}
+    >
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6.5 16a4.5 4.5 0 1 1 0-8c3 0 5 8 8 8a4.5 4.5 0 1 0 0-8c-3 0-5 8-8 8Z" />
       </svg>
     </button>
   );
@@ -352,6 +375,7 @@ export function SiteHeader({ activePage, introMode = false }) {
               </details>
             ) : null}
             <ThemeToggle />
+            <InfiniteScrollToggle />
             <button
               className="menu-toggle"
               type="button"

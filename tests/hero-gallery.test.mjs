@@ -8,11 +8,18 @@ import {
 } from "../src/features/hero-gallery/gallery-model.mjs";
 import {
   focusPose,
+  getArtworkFrameSizes,
+  isWithinArtworkRange,
   makeCurve,
   layoutArtworks,
   maxWalkDistance,
+  shouldAutoMoveCamera,
+  walkPose,
+  wrapCorridorDistance,
 } from "../src/features/hero-gallery/layout.mjs";
 import { pickNearest } from "../src/features/hero-gallery/nearest-photo.mjs";
+import { getWheelMovement } from "../src/features/hero-gallery/input/wheel-movement.mjs";
+import { CONFIG } from "../src/features/hero-gallery/config.mjs";
 
 test("formats valid ISO dates in UTC and reports missing or invalid values", () => {
   assert.equal(formatTakenDate("2024-12-31"), "31 Desember 2024");
@@ -70,7 +77,20 @@ test("lays artwork on both walls and keeps camera travel within the artwork corr
 
   assert.deepEqual(artworks.map(artwork => artwork.side), ["right", "left"]);
   assert.ok(artworks.every(artwork => artwork.width > 0 && artwork.height > 0));
-  assert.equal(maxWalkDistance(items.length), artworks.at(-1).distance);
+  assert.ok(curve.getLength() > artworks.at(-1).distance);
+});
+
+test("corridor curve is closed and keeps a forward camera loop continuous", () => {
+  const curve = makeCurve(10);
+  const start = curve.getPointAt(0);
+  const end = curve.getPointAt(1);
+  assert.equal(curve.closed, true);
+  assert.ok(start.distanceTo(end) < 1e-8);
+  assert.ok(curve.getTangentAt(0).distanceTo(curve.getTangentAt(1)) < 1e-3);
+  assert.ok(Math.abs(curve.getLength() - maxWalkDistance(10)) < 0.1);
+  assert.equal(advanceCorridorLoop(99, 2, 0.5, 100), 0);
+  assert.ok(advanceCorridorLoop(12, 1, 0.5, 100) > 12);
+  assert.equal(advanceCorridorLoop(12, 1, 0.5, 0), 0);
 });
 
 test("frames a focused artwork using the active mobile camera FOV", () => {
@@ -117,6 +137,18 @@ test("places 46 unique photos as 23 artworks on each wall", () => {
   assert.equal(new Set(artworks.map(artwork => artwork.item.id)).size, 46);
 });
 
+test("keeps the unique photo order continuous across the closed corridor seam", () => {
+  const items = Array.from({ length: 4 }, (_, index) => ({ id: `photo-${index}` }));
+  const curve = makeCurve(items.length);
+  const artworks = layoutArtworks(items, curve);
+  const firstCyclePose = walkPose(curve, artworks[0].distance);
+  const nextCyclePose = walkPose(curve, curve.getLength() + artworks[0].distance);
+
+  assert.deepEqual(artworks.map(artwork => artwork.item.id), items.map(item => item.id));
+  assert.ok(artworks.at(-1).distance < curve.getLength());
+  assert.ok(firstCyclePose.position.distanceTo(nextCyclePose.position) < 1e-8);
+});
+
 test("keeps the active photo stable inside the hysteresis band", () => {
   const artworks = [{ distance: 0 }, { distance: 3.6 }];
   assert.equal(pickNearest(artworks, 1.9, 0), 0);
@@ -124,3 +156,94 @@ test("keeps the active photo stable inside the hysteresis band", () => {
   assert.equal(pickNearest(artworks, 2.4, 0), 1);
   assert.equal(pickNearest([], 4), 0);
 });
+
+test("keeps portrait and landscape photos above the brown wall panel", () => {
+  const artworks = layoutArtworks([
+    { id: "portrait", width: 3, height: 4 },
+    { id: "landscape", width: 16, height: 9 },
+  ], makeCurve(2));
+
+  assert.ok(artworks.every(
+    artwork => artwork.position.y -
+      getArtworkFrameSizes(artwork.width, artwork.height).shadowHeight / 2 >= CONFIG.wainscotTop,
+  ));
+});
+
+test("uses the same physical frame-line width for portrait and landscape photos", () => {
+  const landscape = getArtworkFrameSizes(3.2, 1.8);
+  const portrait = getArtworkFrameSizes(1.5, 2.4);
+
+  for (const [frame, width, height] of [
+    [landscape, 3.2, 1.8],
+    [portrait, 1.5, 2.4],
+  ]) {
+    const matSide = (frame.matWidth - width) / 2;
+    const matTop = (frame.matHeight - height) / 2;
+    const woodSide = (frame.woodWidth - frame.matWidth) / 2;
+    const woodTop = (frame.woodHeight - frame.matHeight) / 2;
+    const shadowSide = (frame.shadowWidth - frame.woodWidth) / 2;
+    const shadowTop = (frame.shadowHeight - frame.woodHeight) / 2;
+
+    assert.ok(Math.abs(matSide - matTop) < 1e-12);
+    assert.ok(Math.abs(woodSide - woodTop) < 1e-12);
+    assert.ok(Math.abs(shadowSide - shadowTop) < 1e-12);
+  }
+
+  assert.ok(Math.abs(
+    (landscape.woodWidth - landscape.matWidth) -
+    (portrait.woodWidth - portrait.matWidth),
+  ) < 1e-12);
+  assert.ok(Math.abs(
+    (landscape.woodHeight - landscape.matHeight) -
+    (portrait.woodHeight - portrait.matHeight),
+  ) < 1e-12);
+});
+
+test("raises right-wall frames in front of the curved outer wall", () => {
+  const curve = makeCurve(3);
+  const rightLandscape = layoutArtworks([{ id: "landscape-right", width: 16, height: 9, side: "right" }], curve)[0];
+  const leftLandscape = layoutArtworks([
+    { id: "landscape-left", width: 16, height: 9, side: "left" },
+  ], curve)[0];
+  const rightPortrait = layoutArtworks([{ id: "portrait-right", width: 3, height: 4, side: "right" }], curve)[0];
+
+  assert.ok(rightLandscape.frameDepth > 0);
+  assert.equal(leftLandscape.frameDepth, 0);
+  assert.ok(rightPortrait.frameDepth > 0);
+});
+
+test("keeps artwork textures ready during manual movement and across automatic loop seams", () => {
+  const loopLength = 100;
+
+  assert.equal(isWithinArtworkRange(20, 32, loopLength), true);
+  assert.equal(isWithinArtworkRange(20, 82, loopLength), false);
+  assert.equal(isWithinArtworkRange(98, 2, loopLength), true);
+  assert.equal(isWithinArtworkRange(2, 98, loopLength), true);
+});
+
+test("hands excess wheel movement to the page at the manual gallery boundary", () => {
+  const movement = getWheelMovement(9.8, 100, 10, 0.016);
+
+  assert.equal(movement.distance, 10);
+  assert.ok(movement.remainingDelta > 87);
+  assert.ok(movement.remainingDelta < 88);
+});
+
+test("keeps infinite camera motion active during manual scrolling", () => {
+  const input = {
+    focused: false,
+    paused: false,
+    infiniteScroll: true,
+    idleFor: 0,
+    loopLength: 100,
+  };
+
+  assert.equal(shouldAutoMoveCamera(input), true);
+  assert.equal(shouldAutoMoveCamera({ ...input, infiniteScroll: false }), false);
+  assert.equal(shouldAutoMoveCamera({ ...input, paused: true }), false);
+  assert.equal(shouldAutoMoveCamera({ ...input, focused: true }), false);
+  assert.equal(shouldAutoMoveCamera({ ...input, idleFor: 6000, infiniteScroll: false }), true);
+  assert.equal(wrapCorridorDistance(101, 100), 1);
+  assert.equal(wrapCorridorDistance(-1, 100), 99);
+});
+import { advanceCorridorLoop } from "../src/features/hero-gallery/layout.mjs";

@@ -367,7 +367,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               brandColor: getComputedStyle(header.querySelector('.brand')).color
             }));
             assert.equal(headerState.visibility, 'visible', 'The main navigation stays visible over the hero.');
-            assert.ok(headerState.backdropFilter.includes('blur'), 'The transparent navigation retains its glass blur.');
+            assert.equal(headerState.backdropFilter, 'none', 'The navigation is clear over the hero.');
             assert.equal(headerState.brandColor, 'rgb(255, 255, 255)', 'The brand remains legible over the hero.');
             await page.$eval('.hero-gallery', hero => hero.focus());
             await page.keyboard.press('Enter');
@@ -384,6 +384,22 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               block: 'center',
               behavior: 'instant'
             }));
+            await page.evaluate(() => {
+              const hero = document.querySelector('.hero-gallery');
+              window.scrollTo({
+                top: hero.offsetTop + hero.offsetHeight + 1,
+                behavior: 'instant'
+              });
+            });
+            await page.waitForFunction(
+              () => document.querySelector('.site-header').classList.contains('is-intro-passed'),
+              {timeout: 5000}
+            );
+            const scrolledHeaderFilter = await page.$eval(
+              '.site-header',
+              header => getComputedStyle(header).backdropFilter
+            );
+            assert.ok(scrolledHeaderFilter.includes('blur'), 'The navigation regains its normal surface after the hero.');
             await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
             const gallerySources = await page.$$eval(
               '.gallery-highlight-card img',

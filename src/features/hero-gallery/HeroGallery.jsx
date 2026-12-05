@@ -7,7 +7,7 @@ import { LookCloserPill } from "./hud/LookCloserPill";
 import { PositionIndicator } from "./hud/PositionIndicator";
 import { useWalkInput } from "./input/useWalkInput";
 import { CONFIG } from "./config.mjs";
-import { layoutArtworks, makeCurve, maxWalkDistance } from "./layout.mjs";
+import { layoutArtworks, makeCurve, wrapCorridorDistance } from "./layout.mjs";
 import { sortGalleryPhotosByTakenAt } from "./gallery-model.mjs";
 import { useGallery } from "./store";
 import { SemanticGallery } from "./a11y/SemanticGallery";
@@ -66,10 +66,14 @@ export function HeroGallery({ items: sourceItems, status, gallerySlug }) {
   const [tabActive, setTabActive] = useState(true);
   const curve = useMemo(() => makeCurve(items.length), [items.length]);
   const artworks = useMemo(() => layoutArtworks(items, curve), [curve, items]);
-  const maxDistance = maxWalkDistance(items.length);
+  const maxDistance = artworks.length
+    ? artworks[artworks.length - 1].distance
+    : curve.getLength();
   const focusId = useGallery(state => state.focusId);
   const detailId = useGallery(state => state.detailId);
+  const infiniteScroll = useGallery(state => state.infiniteScroll);
   const detailItem = items.find(item => item.id === detailId);
+  const loopLength = curve.getLength();
 
   const closeDetail = useCallback(() => {
     useGallery.getState().closeDetail();
@@ -91,6 +95,8 @@ export function HeroGallery({ items: sourceItems, status, gallerySlug }) {
     containerRef,
     walk: walk.current,
     maxDistance,
+    loopLength,
+    infiniteScroll,
     enabled: interactive && tabActive && items.length > 0,
     artworks,
     focused: Boolean(focusId),
@@ -218,10 +224,23 @@ export function HeroGallery({ items: sourceItems, status, gallerySlug }) {
       else return;
       event.preventDefault();
     } else if (event.key === "ArrowDown" && !state.focusId) {
-      walk.current.target = Math.min(maxDistance, walk.current.target + CONFIG.step);
+      walk.current.lastInteractionAt = Date.now();
+      if (infiniteScroll) {
+        walk.current.target = wrapCorridorDistance(
+          walk.current.target + CONFIG.step,
+          loopLength,
+        );
+      } else if (walk.current.target >= maxDistance) {
+        void continueToGallery();
+      } else {
+        walk.current.target = Math.min(maxDistance, walk.current.target + CONFIG.step);
+      }
       event.preventDefault();
     } else if (event.key === "ArrowUp" && !state.focusId) {
-      walk.current.target = Math.max(0, walk.current.target - CONFIG.step);
+      walk.current.lastInteractionAt = Date.now();
+      walk.current.target = infiniteScroll
+        ? wrapCorridorDistance(walk.current.target - CONFIG.step, loopLength)
+        : Math.max(0, Math.min(maxDistance, walk.current.target) - CONFIG.step);
       event.preventDefault();
     } else if ((event.key === "ArrowLeft" || event.key === "ArrowRight") && state.focusId) {
       stepArtwork(event.key === "ArrowRight" ? 1 : -1);

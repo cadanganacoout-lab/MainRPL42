@@ -1,13 +1,17 @@
 import { useEffect } from "react";
+import { getWheelMovement } from "./wheel-movement.mjs";
+import { wrapCorridorDistance } from "../layout.mjs";
 
-const WHEEL_SPEED = 0.012;
-const DRAG_SPEED = 0.02;
+const WHEEL_SPEED = 0.024;
+const DRAG_SPEED = 0.032;
 const SNAP_IDLE_MS = 160;
 
 export function useWalkInput({
   containerRef,
   walk,
   maxDistance,
+  loopLength,
+  infiniteScroll,
   enabled,
   artworks,
   focused,
@@ -22,6 +26,15 @@ export function useWalkInput({
     let lastY = 0;
     let dragDistance = 0;
     const clamp = value => Math.min(Math.max(value, 0), maxDistance);
+    walk.lastInteractionAt = Date.now();
+
+    function markActivity() {
+      walk.lastInteractionAt = Date.now();
+    }
+
+    function markManualActivity() {
+      walk.lastInteractionAt = Date.now();
+    }
 
     function scheduleSnap() {
       if (!SNAP_IDLE_MS || artworks.length === 0) return;
@@ -49,6 +62,7 @@ export function useWalkInput({
           : event.deltaY;
       const delta = Math.min(120, Math.max(-120, lineAdjusted));
       if (delta === 0) return;
+      markManualActivity();
 
       if (focused) {
         event.preventDefault();
@@ -58,10 +72,29 @@ export function useWalkInput({
 
       const atEnd = delta > 0 && walk.target >= maxDistance;
       const atStart = delta < 0 && walk.target <= 0;
-      if (atEnd || atStart) return;
+      if (infiniteScroll && loopLength > 0) {
+        event.preventDefault();
+        walk.target = wrapCorridorDistance(
+          walk.target + delta * WHEEL_SPEED,
+          loopLength,
+        );
+        return;
+      }
+      if (atEnd) {
+        walk.target = maxDistance;
+        return;
+      }
+      if (atStart) {
+        walk.target = 0;
+        return;
+      }
 
       event.preventDefault();
-      walk.target = clamp(walk.target + delta * WHEEL_SPEED);
+      const movement = getWheelMovement(walk.target, delta, maxDistance, WHEEL_SPEED);
+      walk.target = movement.distance;
+      if (movement.remainingDelta !== 0) {
+        window.scrollBy({ top: movement.remainingDelta, behavior: "instant" });
+      }
       scheduleSnap();
     }
 
@@ -83,11 +116,19 @@ export function useWalkInput({
       dragDistance += Math.abs(deltaY);
       lastY = event.clientY;
       if (dragDistance > 3) {
+        markManualActivity();
         if (!element.hasPointerCapture(event.pointerId)) {
           element.setPointerCapture(event.pointerId);
         }
         walk.dragged = true;
         const previousTarget = walk.target;
+        if (infiniteScroll && loopLength > 0) {
+          walk.target = wrapCorridorDistance(
+            previousTarget - deltaY * DRAG_SPEED,
+            loopLength,
+          );
+          return;
+        }
         const nextTarget = clamp(previousTarget - deltaY * DRAG_SPEED);
         walk.target = nextTarget;
         const consumedDelta = (nextTarget - previousTarget) / -DRAG_SPEED;
@@ -105,7 +146,7 @@ export function useWalkInput({
         element.releasePointerCapture(event.pointerId);
       }
       if (dragDistance > 3) {
-        scheduleSnap();
+        if (!infiniteScroll) scheduleSnap();
         window.setTimeout(() => {
           walk.dragged = false;
         }, 0);
@@ -117,6 +158,12 @@ export function useWalkInput({
     element.addEventListener("pointermove", onPointerMove);
     element.addEventListener("pointerup", onPointerUp);
     element.addEventListener("pointercancel", onPointerUp);
+    window.addEventListener("pointerdown", markActivity, { passive: true });
+    window.addEventListener("pointermove", markActivity, { passive: true });
+    window.addEventListener("wheel", markManualActivity, { passive: true });
+    window.addEventListener("keydown", markActivity);
+    window.addEventListener("touchstart", markActivity, { passive: true });
+    window.addEventListener("touchmove", markManualActivity, { passive: true });
     return () => {
       window.clearTimeout(snapTimer);
       element.removeEventListener("wheel", onWheel);
@@ -124,6 +171,22 @@ export function useWalkInput({
       element.removeEventListener("pointermove", onPointerMove);
       element.removeEventListener("pointerup", onPointerUp);
       element.removeEventListener("pointercancel", onPointerUp);
+      window.removeEventListener("pointerdown", markActivity);
+      window.removeEventListener("pointermove", markActivity);
+      window.removeEventListener("wheel", markManualActivity);
+      window.removeEventListener("keydown", markActivity);
+      window.removeEventListener("touchstart", markActivity);
+      window.removeEventListener("touchmove", markManualActivity);
     };
-  }, [artworks, containerRef, enabled, focused, maxDistance, onFocusedWheel, walk]);
+  }, [
+    artworks,
+    containerRef,
+    enabled,
+    focused,
+    infiniteScroll,
+    loopLength,
+    maxDistance,
+    onFocusedWheel,
+    walk,
+  ]);
 }

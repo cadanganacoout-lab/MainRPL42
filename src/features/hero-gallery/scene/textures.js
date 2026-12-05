@@ -54,16 +54,16 @@ export function getPoolTexture() {
 
 export function makeLabelTexture(artist, title) {
   const texture = canvasTexture(context => {
-    context.fillStyle = "#f6f5f1";
+    context.fillStyle = "#17191f";
     context.fillRect(0, 0, 512, 168);
-    context.fillStyle = "#26262b";
+    context.fillStyle = "#fffaf0";
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.font = "600 38px Georgia, serif";
-    context.fillText(artist.slice(0, 28), 256, 58, 480);
-    context.font = "italic 34px Georgia, serif";
-    context.fillText(title.slice(0, 30), 256, 116, 480);
-  }, 512, 512);
+    context.font = "700 44px Arial, sans-serif";
+    context.fillText(artist.slice(0, 28), 256, 55, 480);
+    context.font = "600 italic 40px Arial, sans-serif";
+    context.fillText(title.slice(0, 30), 256, 119, 480);
+  }, 512, 168);
   texture.anisotropy = 4;
   return texture;
 }
