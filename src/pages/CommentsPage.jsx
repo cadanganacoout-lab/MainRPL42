@@ -83,7 +83,7 @@ export function CommentsSection() {
               id="commentInput"
               name="comment"
               maxLength={500}
-              rows={5}
+              rows={3}
               required
               placeholder="Tulis pesan yang sopan untuk kelas..."
               value={text}

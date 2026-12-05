@@ -7,7 +7,10 @@ const {
 } = require("../api/_lib/repos/cards");
 const { findPublicUserByUsername } = require("../api/_lib/repos/users");
 const { COLLECTION_SCHEMAS } = require("../api/_lib/collection-schemas");
-const { updateExistingValidator } = require("../scripts/migrate-media-schema");
+const {
+  runMigration: runMediaSchemaMigration,
+  updateExistingValidator,
+} = require("../scripts/migrate-media-schema");
 const {
   toPublicCard,
   toPublicUser,
@@ -444,4 +447,134 @@ test("media schema migration updates an existing audit validator", async () => {
     validationLevel: "strict",
     validationAction: "error",
   });
+});
+
+test("media schema migration updates existing gallery metadata validators", async () => {
+  for (const name of ["gallery_photos", "media_uploads"]) {
+    let command;
+    const db = {
+      listCollections() {
+        return {
+          async toArray() {
+            return [{ name }];
+          },
+        };
+      },
+      async command(value) {
+        command = value;
+      },
+    };
+
+    assert.equal(await updateExistingValidator(db, name), true);
+    assert.equal(command.validator.$jsonSchema, COLLECTION_SCHEMAS[name]);
+    assert.equal(command.validationLevel, "strict");
+    assert.equal(command.validationAction, "error");
+  }
+});
+
+test("production gallery metadata migration requires confirmation and only adds approved fields", async () => {
+  const schema = structuredClone(COLLECTION_SCHEMAS.gallery_photos);
+  for (const property of ["takenAt", "event", "location", "width", "height"]) {
+    delete schema.properties[property];
+  }
+  const originalValidator = {
+    $jsonSchema: schema,
+    status: { $exists: true },
+  };
+  let currentValidator = structuredClone(originalValidator);
+  const commands = [];
+  const db = {
+    listCollections({ name }) {
+      return {
+        async toArray() {
+          return [{
+            name,
+            options: {
+              validator: currentValidator,
+              validationLevel: "moderate",
+              validationAction: "warn",
+            },
+          }];
+        },
+      };
+    },
+    async command(command) {
+      commands.push(command);
+      currentValidator = command.validator;
+    },
+  };
+  let databaseOpened = false;
+  const migrationOptions = {
+    getDatabaseName: () => "class-production",
+    getEnv: () => ({ MONGODB_ENVIRONMENT: "production" }),
+    getDatabase: async () => {
+      databaseOpened = true;
+      return db;
+    },
+  };
+
+  await assert.rejects(runMediaSchemaMigration({
+    ...migrationOptions,
+    args: [
+      "--apply",
+      "--gallery-location-only",
+      "--confirm-db=class-production",
+    ],
+  }), /requires production confirmation/);
+  assert.equal(databaseOpened, false);
+
+  const result = await runMediaSchemaMigration({
+    ...migrationOptions,
+    args: [
+      "--apply",
+      "--gallery-location-only",
+      "--confirm-production",
+      "--confirm-db=class-production",
+    ],
+  });
+
+  assert.deepEqual(result.validatorsUpdated, ["gallery_photos"]);
+  assert.deepEqual(commands.map(command => command.collMod), ["gallery_photos"]);
+  assert.deepEqual(currentValidator.status, originalValidator.status);
+  assert.deepEqual(currentValidator.$jsonSchema.properties.takenAt,
+    COLLECTION_SCHEMAS.gallery_photos.properties.takenAt);
+  assert.deepEqual(currentValidator.$jsonSchema.properties.event,
+    COLLECTION_SCHEMAS.gallery_photos.properties.event);
+  assert.deepEqual(currentValidator.$jsonSchema.properties.location,
+    COLLECTION_SCHEMAS.gallery_photos.properties.location);
+  assert.equal(currentValidator.$jsonSchema.properties.width, undefined);
+  assert.equal(currentValidator.$jsonSchema.properties.height, undefined);
+  assert.equal(commands[0].validationLevel, undefined);
+  assert.equal(commands[0].validationAction, undefined);
+});
+
+test("production gallery metadata migration blocks conflicting field definitions before changes", async () => {
+  const schema = structuredClone(COLLECTION_SCHEMAS.gallery_photos);
+  schema.properties.takenAt = { bsonType: "date" };
+  let commandCount = 0;
+  const db = {
+    listCollections() {
+      return {
+        async toArray() {
+          return [{ name: "gallery_photos", options: { validator: { $jsonSchema: schema } } }];
+        },
+      };
+    },
+    async command() {
+      commandCount += 1;
+    },
+  };
+
+  await assert.rejects(runMediaSchemaMigration({
+    args: [
+      "--apply",
+      "--gallery-location-only",
+      "--confirm-production",
+      "--confirm-db=class-production",
+    ],
+    getDatabaseName: () => "class-production",
+    getEnv: () => ({ MONGODB_ENVIRONMENT: "production" }),
+    getDatabase: async () => db,
+  }), /Collection schema requires review: gallery_photos\.takenAt/);
+  assert.equal(commandCount, 0);
 });

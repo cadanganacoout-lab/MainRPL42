@@ -11,9 +11,11 @@ const {
   handleAdminCommentRoute,
   isAdminCommentRoute,
 } = require("./_routes/admin-comments");
+const { handleCommentRoute, isCommentRoute } = require("./_routes/comments");
 const { handleVideosRoute, isVideoRoute } = require("./_routes/videos");
 const { handleAgendaRoute, isAgendaRoute } = require("./_routes/agenda");
 const { handleDashboardRoute, isDashboardRoute } = require("./_routes/dashboard");
+const { handleChatRoute, isChatRoute } = require("./_routes/chat");
 const {
   handleAdminAccountRoute,
   isAdminAccountRoute,
@@ -107,6 +109,33 @@ function createHandler({
           db,
           fetchImpl,
           getSupabaseConfig: getSupabaseConfig || requireSupabaseServiceConfig,
+        });
+        return;
+      }
+
+      if (isCommentRoute(route)) {
+        if (request.method === "POST") requireSameOrigin(request);
+        const db = await getDatabase();
+        await handleCommentRoute({
+          request,
+          response,
+          db,
+          fetchImpl,
+          ...(getSupabaseConfig ? { getSupabaseConfig } : {}),
+        });
+        return;
+      }
+
+      if (isChatRoute(route)) {
+        if (request.method !== "GET") requireSameOrigin(request);
+        const db = await getDatabase();
+        await handleChatRoute({
+          request,
+          response,
+          route,
+          db,
+          fetchImpl,
+          ...(getSupabaseConfig ? { getSupabaseConfig } : {}),
         });
         return;
       }

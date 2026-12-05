@@ -32,6 +32,8 @@ export function MediaUploader({
   const [file, setFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [caption, setCaption] = useState("");
+  const [takenAt, setTakenAt] = useState("");
+  const [eventName, setEventName] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
@@ -42,6 +44,7 @@ export function MediaUploader({
       ? "Foto profil"
       : "Background card";
   const captionInvalid = isGallery && error === "Deskripsi foto wajib diisi.";
+  const metadataInvalid = isGallery && error === "Tanggal pengambilan dan acara wajib diisi.";
   const fileInvalid = [
     "File gambar kosong.",
     "Gunakan file JPEG, PNG, atau WebP.",
@@ -94,6 +97,10 @@ export function MediaUploader({
       setError("Deskripsi foto wajib diisi.");
       return;
     }
+    if (isGallery && (!takenAt || !eventName.trim())) {
+      setError("Tanggal pengambilan dan acara wajib diisi.");
+      return;
+    }
     setBusy(true);
     try {
       const endpoints = mediaEndpoints(targetType, targetId, mediaType);
@@ -102,7 +109,13 @@ export function MediaUploader({
         body: {
           contentType: file.type,
           sourceSize: file.size,
-          ...(isGallery ? { caption: caption.trim() } : {}),
+          ...(isGallery
+            ? {
+                caption: caption.trim(),
+                takenAt,
+                event: eventName.trim(),
+              }
+            : {}),
         },
       });
       const storageConfig = window.SUPABASE_CONFIG;
@@ -132,6 +145,8 @@ export function MediaUploader({
       onChanged?.(isGallery ? result.photo : result.media);
       setFile(null);
       setCaption("");
+      setTakenAt("");
+      setEventName("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       setNotice(
         result.cleanupPending
@@ -182,21 +197,54 @@ export function MediaUploader({
         </div>
       )}
       {isGallery && (
-        <label className="media-uploader-caption" htmlFor={`${inputId}-caption`}>
-          Deskripsi foto
-          <input
-            id={`${inputId}-caption`}
-            type="text"
-            maxLength={500}
-            required
-            value={caption}
-            aria-invalid={captionInvalid}
-            aria-describedby={`${inputId}-caption-help${captionInvalid ? ` ${inputId}-error` : ""}`}
-            onChange={event => setCaption(event.target.value)}
-            disabled={busy}
-          />
-          <small id={`${inputId}-caption-help`}>Maksimal 500 karakter.</small>
-        </label>
+        <>
+          <label className="media-uploader-caption" htmlFor={`${inputId}-caption`}>
+            Deskripsi foto
+            <input
+              id={`${inputId}-caption`}
+              name="caption"
+              type="text"
+              maxLength={500}
+              required
+              value={caption}
+              aria-invalid={captionInvalid}
+              aria-describedby={`${inputId}-caption-help${captionInvalid ? ` ${inputId}-error` : ""}`}
+              onChange={event => setCaption(event.target.value)}
+              disabled={busy}
+            />
+            <small id={`${inputId}-caption-help`}>Maksimal 500 karakter.</small>
+          </label>
+          <label className="media-uploader-caption" htmlFor={`${inputId}-taken-at`}>
+            Tanggal pengambilan
+            <input
+              id={`${inputId}-taken-at`}
+              name="takenAt"
+              type="date"
+              required
+              value={takenAt}
+              aria-invalid={metadataInvalid && !takenAt}
+              aria-describedby={`${inputId}-metadata-help${metadataInvalid ? ` ${inputId}-error` : ""}`}
+              onChange={event => setTakenAt(event.target.value)}
+              disabled={busy}
+            />
+          </label>
+          <label className="media-uploader-caption" htmlFor={`${inputId}-event`}>
+            Nama acara
+            <input
+              id={`${inputId}-event`}
+              name="event"
+              type="text"
+              maxLength={60}
+              required
+              value={eventName}
+              aria-invalid={metadataInvalid && !eventName.trim()}
+              aria-describedby={`${inputId}-metadata-help${metadataInvalid ? ` ${inputId}-error` : ""}`}
+              onChange={event => setEventName(event.target.value)}
+              disabled={busy}
+            />
+            <small id={`${inputId}-metadata-help`}>Maksimal 60 karakter.</small>
+          </label>
+        </>
       )}
       <label className="media-uploader-label" htmlFor={inputId}>
         Pilih gambar baru
@@ -217,7 +265,7 @@ export function MediaUploader({
       {file && <span className="media-uploader-filename">{file.name}</span>}
       {error && (
         <p
-          id={captionInvalid || fileInvalid ? `${inputId}-error` : undefined}
+          id={captionInvalid || metadataInvalid || fileInvalid ? `${inputId}-error` : undefined}
           className="media-uploader-error"
           role="alert"
           aria-live="assertive"

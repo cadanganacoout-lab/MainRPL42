@@ -30,6 +30,18 @@ const INDEXES = {
   rate_limits: [
     [{ expiresAt: 1 }, { expireAfterSeconds: 0, name: "rate_limit_expiry_ttl" }],
   ],
+  chat_sessions: [
+    [{ expiresAt: 1 }, { expireAfterSeconds: 0, name: "chat_session_expiry_ttl" }],
+    [{ anonId: 1 }, { unique: true, name: "chat_anon_id_unique" }],
+  ],
+  chat_bans: [
+    [{ until: 1 }, { expireAfterSeconds: 0, name: "chat_ban_expiry_ttl" }],
+    [{ anonId: 1, until: 1 }, { name: "chat_ban_anon_lookup" }],
+    [{ ipHash: 1, until: 1 }, { name: "chat_ban_ip_hash_lookup" }],
+  ],
+  chat_message_metadata: [
+    [{ expiresAt: 1 }, { expireAfterSeconds: 0, name: "chat_message_metadata_ttl" }],
+  ],
   gallery_photos: [
     [{ legacyId: 1 }, { unique: true, partialFilterExpression: { legacyId: { $type: "string" } }, name: "gallery_legacy_id_unique" }],
     [{ isPublished: 1, sortOrder: 1 }, { name: "gallery_public_order" }],

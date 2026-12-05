@@ -34,7 +34,8 @@ const UI = {
       { "label": "Siswa", "href": "#/siswa", "page": "siswa" },
       { "label": "Guru", "href": "#/guru", "page": "guru" },
       { "label": "Galeri", "href": "#/galeri", "page": "galeri" },
-      { "label": "Video", "href": "#/video", "page": "video" }
+      { "label": "Video", "href": "#/video", "page": "video" },
+      { "label": "Chat kelas", "href": "#/chat", "page": "chat" }
     ],
     "loginLabel": "Masuk",
     "registerLabel": "Daftar",

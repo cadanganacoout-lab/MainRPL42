@@ -31,13 +31,24 @@ function GalleryAdminItem({
   reordering,
 }) {
   const [caption, setCaption] = useState(photo.caption);
+  const [takenAt, setTakenAt] = useState(photo.takenAt || "");
+  const [eventName, setEventName] = useState(photo.event || "");
+  const [location, setLocation] = useState(photo.location || "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const inputId = `gallery-caption-${photo.id}`;
-  const changed = caption.trim() !== photo.caption;
+  const changed = caption.trim() !== photo.caption ||
+    takenAt !== (photo.takenAt || "") ||
+    eventName.trim() !== (photo.event || "") ||
+    location.trim() !== (photo.location || "");
 
-  useEffect(() => setCaption(photo.caption), [photo.caption]);
+  useEffect(() => {
+    setCaption(photo.caption);
+    setTakenAt(photo.takenAt || "");
+    setEventName(photo.event || "");
+    setLocation(photo.location || "");
+  }, [photo.caption, photo.event, photo.location, photo.takenAt]);
 
   async function saveCaption(event) {
     event.preventDefault();
@@ -47,10 +58,15 @@ function GalleryAdminItem({
     try {
       const result = await apiRequest(`/api/admin/gallery/${encodeURIComponent(photo.id)}`, {
         method: "PATCH",
-        body: { caption: caption.trim() },
+        body: {
+          caption: caption.trim(),
+          takenAt,
+          event: eventName.trim(),
+          location: location.trim(),
+        },
       });
       onUpdated(result.photo);
-      setNotice("Deskripsi foto berhasil diperbarui.");
+      setNotice("Data foto berhasil diperbarui.");
     } catch (requestError) {
       setError(requestError.message);
     } finally {
@@ -92,10 +108,16 @@ function GalleryAdminItem({
           if (event.currentTarget.src !== fallback) event.currentTarget.src = fallback;
         }}
       />
-      <form className="gallery-admin-form" onSubmit={saveCaption} aria-busy={busy}>
+      <form
+        className="gallery-admin-form"
+        aria-label={`Data foto ${photo.caption}`}
+        onSubmit={saveCaption}
+        aria-busy={busy}
+      >
         <label htmlFor={inputId}>Deskripsi foto</label>
         <input
           id={inputId}
+          name="caption"
           value={caption}
           maxLength={500}
           required
@@ -104,12 +126,53 @@ function GalleryAdminItem({
           disabled={busy || !photo.isPublished}
         />
         <small id={`${inputId}-count`}>{caption.length}/500 karakter</small>
+        <label htmlFor={`${inputId}-taken-at`}>Tanggal pengambilan</label>
+        <input
+          id={`${inputId}-taken-at`}
+          name="takenAt"
+          type="date"
+          value={takenAt}
+          required
+          onChange={event => setTakenAt(event.target.value)}
+          disabled={busy || !photo.isPublished}
+        />
+        <label htmlFor={`${inputId}-event`}>Nama acara</label>
+        <input
+          id={`${inputId}-event`}
+          name="event"
+          type="text"
+          value={eventName}
+          maxLength={60}
+          required
+          aria-describedby={`${inputId}-event-count`}
+          onChange={event => setEventName(event.target.value)}
+          disabled={busy || !photo.isPublished}
+        />
+        <small id={`${inputId}-event-count`}>{eventName.length}/60 karakter</small>
+        <label htmlFor={`${inputId}-location`}>Lokasi pengambilan (opsional)</label>
+        <input
+          id={`${inputId}-location`}
+          name="location"
+          type="text"
+          value={location}
+          maxLength={120}
+          aria-describedby={`${inputId}-location-help`}
+          onChange={event => setLocation(event.target.value)}
+          disabled={busy || !photo.isPublished}
+        />
+        <small id={`${inputId}-location-help`}>
+          Maksimal 120 karakter. Kosongkan jika lokasi belum diketahui.
+        </small>
         {!photo.isPublished && <span>Foto telah diarsipkan.</span>}
         {error && <p className="media-uploader-error" role="alert">{error}</p>}
         {notice && <p className="media-uploader-notice" role="status">{notice}</p>}
         <div className="gallery-admin-actions">
-          <button className="button-primary" type="submit" disabled={!changed || busy || !photo.isPublished}>
-            {busy ? "Memproses…" : "Simpan deskripsi"}
+          <button
+            className="button-primary"
+            type="submit"
+            disabled={!changed || !takenAt || !eventName.trim() || busy || !photo.isPublished}
+          >
+            {busy ? "Memproses…" : "Simpan data"}
           </button>
           {photo.isPublished && (
             <>

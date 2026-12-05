@@ -82,9 +82,7 @@ export function VideosPage() {
     const frame = window.requestAnimationFrame(() => {
       document.getElementById(`video-${selectedVideo.id}`)?.scrollIntoView({
         block: "center",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
+        behavior: "smooth",
       });
     });
     return () => window.cancelAnimationFrame(frame);

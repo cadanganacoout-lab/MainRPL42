@@ -366,14 +366,25 @@
     grid-template-columns: 1fr;
   }
 
+  .comments-layout--home .comments-panel {
+    order: 1;
+  }
+
   .comment-form {
+    order: 2;
     position: static;
   }
 }
 
 @media (max-width: 520px) {
   .comment-form {
-    padding: 18px;
+    padding: 12px;
+  }
+
+  .comment-form textarea {
+    min-height: 70px;
+    max-height: 120px;
+    font-size: 16px;
   }
 
   .discussion-scroll {

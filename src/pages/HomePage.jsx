@@ -6,303 +6,10 @@ import {
   UI,
 } from "../data/class-data.js";
 import { HomeSpotlights } from "../components/HomeSpotlights.jsx";
+import { HeroGallery } from "../features/hero-gallery/HeroGallery.jsx";
+import { mapGalleryPhotos } from "../features/hero-gallery/gallery-model.mjs";
 import { initialsOf } from "../components/Avatar.jsx";
 import { apiRequest } from "../lib/api.js";
-import "../../css/welcome-room.css";
-
-const GALLERY_SLICES = 16;
-const GALLERY_ASPECT = 16 / 9;
-const GALLERY_GAP = 16;
-const GALLERY_SPEED = 5;
-
-function galleryProfile(width) {
-  if (width > 0 && width <= 640) {
-    return {
-      dual: true,
-      camera: 2.8,
-      curve: (30 * Math.PI) / 180,
-      tileHeightPercent: 84,
-      tileWidthPercent: 64,
-      maskEdge: "6%",
-    };
-  }
-  return {
-    dual: false,
-    camera: 1.6,
-    curve: (80 * Math.PI) / 180,
-    tileHeightPercent: 52,
-    tileWidthPercent: 68,
-    maskEdge: "12%",
-  };
-}
-
-function galleryArc(bend, camera) {
-  return (
-    (camera - 1 + Math.cos(bend)) /
-    (2 * camera * Math.sin(bend))
-  );
-}
-
-function measureGallery(width, height) {
-  const profile = galleryProfile(width);
-  const rowHeight = profile.dual ? Math.max(80, (height - 10) / 2) : height;
-  const arc = galleryArc(profile.curve, profile.camera);
-  const tileHeight = Math.min(
-    (profile.tileHeightPercent / 100) * rowHeight,
-    ((profile.tileWidthPercent / 100) * width) / GALLERY_ASPECT,
-  );
-  const radius = width * arc;
-  if (!(tileHeight > 0) || !(radius > 0)) {
-    return { ...profile, arc, columns: 2, sweep: 0, unit: 0, limit: 0 };
-  }
-
-  const degrees = radians => (radians * 180) / Math.PI;
-  const unit = degrees(tileHeight / radius);
-  const pitch = (GALLERY_ASPECT + GALLERY_GAP / 100) * unit;
-  const limit = degrees(profile.curve) + (GALLERY_ASPECT * unit) / 2;
-  const columns = Math.min(60, Math.max(2, Math.ceil((2 * limit) / pitch)));
-  const round = value => Number(value.toFixed(4));
-  const sweep = round((columns * pitch) / 2);
-
-  return {
-    ...profile,
-    arc,
-    columns,
-    sweep,
-    unit: round(unit),
-    limit: round(Math.min(sweep, limit)),
-  };
-}
-
-function WelcomeGallery({ photos, status }) {
-  const ref = useRef(null);
-  const id = React.useId().replace(/[^a-zA-Z0-9]/g, "");
-  const orbitClass = `welcome-gallery-orbit-${id}`;
-  const tileClass = `welcome-gallery-tile-${id}`;
-  const [layout, setLayout] = useState(() => measureGallery(1200, 360));
-  const [shownPhotos, setShownPhotos] = useState({});
-  const [loadedPhotos, setLoadedPhotos] = useState(() => new Set());
-  const [failedPhotos, setFailedPhotos] = useState(() => new Set());
-
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || typeof ResizeObserver !== "function") return undefined;
-
-    const observer = new ResizeObserver(([entry]) => {
-      const { width, height } = entry.contentRect;
-      const next = measureGallery(width, height);
-      setLayout(previous =>
-        previous.columns === next.columns &&
-        previous.sweep === next.sweep &&
-        previous.unit === next.unit &&
-        previous.curve === next.curve
-          ? previous
-          : next
-      );
-    });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const gallery = ref.current;
-    const hero = gallery?.closest(".welcome-hero");
-    const room = hero?.querySelector(".welcome-room");
-    if (!gallery || !hero || typeof IntersectionObserver !== "function") {
-      return undefined;
-    }
-
-    const observer = new IntersectionObserver(([entry]) => {
-      const paused = !entry.isIntersecting;
-      gallery.classList.toggle("is-paused", paused);
-      room?.classList.toggle("is-paused", paused);
-    });
-    observer.observe(hero);
-    return () => observer.disconnect();
-  }, []);
-
-  const {
-    arc,
-    camera,
-    columns,
-    dual,
-    limit,
-    maskEdge,
-    sweep,
-    tileHeightPercent,
-    tileWidthPercent,
-    unit,
-  } = layout;
-  const radius = `${Number((100 * arc).toFixed(3))}cqw`;
-  const size = value =>
-    `calc(${Number(value.toFixed(4))} * min(${tileHeightPercent}cqh, ${Number(
-      (tileWidthPercent / GALLERY_ASPECT).toFixed(4),
-    )}cqw))`;
-  const turn = degrees =>
-    `translateZ(${radius}) rotateY(${Number(degrees.toFixed(4))}deg) translateZ(-${radius})`;
-  const duration = columns * GALLERY_SPEED;
-  const hide = Number((((sweep - limit) / (2 * sweep || 1)) * 100).toFixed(4));
-  const rows = dual ? [1, -1] : [1];
-  const animation = rows.map((direction, rowIndex) => {
-    const startAngle = direction > 0 ? -sweep : sweep;
-    const endAngle = direction > 0 ? sweep : -sweep;
-    return `@keyframes ${orbitClass}-${rowIndex}{from{transform:${turn(startAngle)}}to{transform:${turn(endAngle)}}0%,${hide}%,${100 - hide}%,100%{visibility:hidden}${hide + 0.001}%,${100 - hide - 0.001}%{visibility:visible}}`;
-  }).join("");
-  const maskFarEdge = `${100 - Number.parseFloat(maskEdge)}%`;
-  const ready = status !== "loading" && status !== "error" && photos.length > 0;
-
-  return (
-    <div
-      ref={ref}
-      className={`welcome-gallery${ready && dual ? " welcome-gallery--dual" : ""}`}
-      role="region"
-      aria-label="Foto kegiatan kelas XI RPL"
-      aria-busy={status === "loading"}
-      style={ready && dual ? undefined : { containerType: "size" }}
-    >
-      {status === "loading" ? (
-        <div className="welcome-gallery-loading" role="status">
-          {[0, 1, 2].map(position => (
-            <span
-              className={`home-photo-skeleton welcome-gallery-loading-card welcome-gallery-loading-card--${position}`}
-              key={position}
-              aria-hidden="true"
-            />
-          ))}
-          <span className="visually-hidden">Memuat foto kegiatan…</span>
-        </div>
-      ) : status === "error" || photos.length === 0 ? (
-        <p
-          className="welcome-gallery-message"
-          role={status === "error" ? "alert" : "status"}
-        >
-          {status === "error"
-            ? "Foto kegiatan belum dapat dimuat."
-            : "Belum ada foto kegiatan."}
-        </p>
-      ) : (
-        <>
-          <style>{animation}</style>
-          {rows.map((direction, rowIndex) => {
-            const photoOffset = rowIndex === 0 ? 0 : Math.max(1, Math.floor(photos.length / 2));
-            const phaseOffset = rowIndex === 0 ? 0 : -GALLERY_SPEED / 2;
-
-            return (
-              <div
-                key={rowIndex}
-                className="welcome-gallery-stream"
-                data-direction={direction > 0 ? "forward" : "reverse"}
-                style={{
-                  ...(dual ? { containerType: "size" } : {}),
-                  perspective: `${Number((100 * arc * camera).toFixed(3))}cqw`,
-                  perspectiveOrigin: "50% 50%",
-                  maskImage: `linear-gradient(90deg, transparent, var(--color-canvas) ${maskEdge}, var(--color-canvas) ${maskFarEdge}, transparent)`,
-                  WebkitMaskImage: `linear-gradient(90deg, transparent, var(--color-canvas) ${maskEdge}, var(--color-canvas) ${maskFarEdge}, transparent)`,
-                }}
-              >
-                {Array.from({ length: columns }, (_, tileIndex) => {
-                  const firstPhoto = photoOffset + (columns - 1 - tileIndex);
-                  const tileKey = `${rowIndex}-${tileIndex}`;
-                  const photoIndex = (shownPhotos[tileKey] ?? firstPhoto) % photos.length;
-                  const photo = photos[photoIndex];
-                  const imageReady = loadedPhotos.has(photo.url);
-                  const imageFailed = failedPhotos.has(photo.url);
-
-                  return (
-                    <div
-                      className={[
-                        "welcome-gallery-tile",
-                        tileClass,
-                        imageReady && "is-image-ready",
-                        imageFailed && "is-image-error",
-                        !imageReady && !imageFailed && "is-image-loading",
-                      ].filter(Boolean).join(" ")}
-                      key={tileKey}
-                      role="img"
-                      aria-label={photo.caption || "Kegiatan kelas XI RPL"}
-                      style={{
-                        left: `calc(50% - ${size(GALLERY_ASPECT / 2)})`,
-                        top: `calc(50% - ${size(0.5)})`,
-                        width: size(GALLERY_ASPECT),
-                        height: size(1),
-                        transformStyle: "preserve-3d",
-                        animation: `${orbitClass}-${rowIndex} ${duration}s linear ${-tileIndex * GALLERY_SPEED + phaseOffset}s infinite`,
-                      }}
-                      onAnimationIteration={event => {
-                        const lap = Math.round(event.elapsedTime / duration);
-                        const nextPhoto = lap * columns + firstPhoto;
-                        setShownPhotos(previous =>
-                          previous[tileKey] === nextPhoto
-                            ? previous
-                            : { ...previous, [tileKey]: nextPhoto }
-                        );
-                      }}
-                    >
-                      <span className="home-photo-skeleton welcome-gallery-tile-skeleton" aria-hidden="true" />
-                      {Array.from({ length: GALLERY_SLICES }, (_, sliceIndex) => {
-                        const share = GALLERY_ASPECT / GALLERY_SLICES;
-                        const radiusOffset =
-                          (GALLERY_ASPECT / 2 - (sliceIndex + 0.5) * share) * unit;
-
-                        return (
-                          <div
-                            key={sliceIndex}
-                            className="welcome-gallery-slice"
-                            aria-hidden="true"
-                            style={{
-                              left: size((GALLERY_ASPECT - share) / 2),
-                              width: sliceIndex === GALLERY_SLICES - 1
-                                ? size(share)
-                                : `calc(${size(share)} + 1px)`,
-                              height: size(1),
-                              transform: turn(radiusOffset),
-                              borderRadius: sliceIndex === 0
-                                ? "10px 0 0 10px"
-                                : sliceIndex === GALLERY_SLICES - 1
-                                  ? "0 10px 10px 0"
-                                  : undefined,
-                            }}
-                          >
-                            <img
-                              src={photo.url}
-                              alt=""
-                              draggable={false}
-                              loading="eager"
-                              decoding="async"
-                              onLoad={() => {
-                                setLoadedPhotos(current => (
-                                  current.has(photo.url)
-                                    ? current
-                                    : new Set(current).add(photo.url)
-                                ));
-                              }}
-                              onError={() => {
-                                setFailedPhotos(current => (
-                                  current.has(photo.url)
-                                    ? current
-                                    : new Set(current).add(photo.url)
-                                ));
-                              }}
-                              style={{
-                                left: size(-sliceIndex * share),
-                                width: size(GALLERY_ASPECT),
-                                height: size(1),
-                              }}
-                            />
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
-              </div>
-            );
-          })}
-        </>
-      )}
-    </div>
-  );
-}
 
 function getISOWeek(date) {
   const day = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
@@ -579,7 +286,7 @@ function Icon({ name, size = 22 }) {
 
 const exploreLinks = UI.home.explore;
 
-export function HomePage() {
+export function HomePage({ gallerySlug }) {
   const [motivationIndex, setMotivationIndex] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const [gallery, setGallery] = useState({ photos: [], status: "loading" });
@@ -593,13 +300,7 @@ export function HomePage() {
         if (!Array.isArray(payload?.photos)) {
           throw new Error("Respons galeri tidak valid.");
         }
-        const photos = payload.photos
-          .filter(photo => photo && typeof photo.url === "string" && photo.url.trim())
-          .map(photo => ({
-            id: typeof photo.id === "string" ? photo.id : photo.url.trim(),
-            url: photo.url.trim(),
-            caption: typeof photo.caption === "string" ? photo.caption.trim() : "",
-          }));
+        const photos = mapGalleryPhotos(payload.photos);
         if (active) setGallery({ photos, status: "ready" });
       })
       .catch(error => {
@@ -628,7 +329,6 @@ export function HomePage() {
   useEffect(() => {
     const dashboard = dashboardRef.current;
     if (!dashboard || typeof window.IntersectionObserver !== "function") return undefined;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return undefined;
 
     const observer = new window.IntersectionObserver(entries => {
       if (entries.some(entry => entry.isIntersecting)) {
@@ -658,23 +358,7 @@ export function HomePage() {
 
   return (
     <div className="home-unveil">
-      <section id="home-hero" className="welcome-hero hero-beranda" aria-labelledby="welcome-title" tabIndex="-1">
-        <div className="welcome-room" aria-hidden="true">
-          <div className="welcome-room-ceiling" />
-          <div className="welcome-room-wall" />
-          <div className="welcome-room-side welcome-room-side--left" />
-          <div className="welcome-room-side welcome-room-side--right" />
-          <div className="welcome-room-floor" />
-        </div>
-        <div className="welcome-content">
-          <h1 id="welcome-title">{UI.home.welcomeTitle}</h1>
-        </div>
-        <WelcomeGallery photos={gallery.photos} status={gallery.status} />
-        <div className="welcome-tagline">
-          <p className="welcome-slogan">{UI.home.welcomeSlogan}</p>
-          <p className="welcome-class">{UI.home.welcomeDescription}</p>
-        </div>
-      </section>
+      <HeroGallery items={gallery.photos} status={gallery.status} gallerySlug={gallerySlug} />
 
       <HomeSpotlights photos={gallery.photos} status={gallery.status} />
 

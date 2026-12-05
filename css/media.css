@@ -491,20 +491,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .gallery-item,
-  .gallery-item img,
-  .gallery-item::before,
-  .video-card,
-  .video-poster,
-  .video-play-icon,
-  .modal-backdrop.open,
-  .modal-box {
-    transition: none;
-    animation: none;
-  }
-}
-
 .media-uploader {
   display: grid;
   min-width: 0;

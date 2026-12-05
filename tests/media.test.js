@@ -7,7 +7,7 @@ const apiHandler = require("../api/[...path].js");
 const { createHandler } = apiHandler;
 const { hashSessionToken, getCookieName } = require("../api/_lib/session");
 const { COLLECTION_SCHEMAS } = require("../api/_lib/collection-schemas");
-const { encodeWebp } = require("../api/_lib/media-image");
+const { encodeWebp, readImageDimensions } = require("../api/_lib/media-image");
 const { createSignedUpload } = require("../api/_lib/media-storage");
 const { updateStudentSchema, updateTeacherSchema } = require("../api/_routes/admin-data");
 
@@ -243,6 +243,7 @@ test("avatar encoding outputs a metadata-free 512px WebP", async () => {
   assert.equal(metadata.format, "webp");
   assert.equal(metadata.width, 512);
   assert.equal(metadata.height, 512);
+  assert.deepEqual(await readImageDimensions(output), { width: 512, height: 512 });
   await assert.rejects(encodeWebp(Buffer.from("<svg/>"), "avatar"), {
     code: "MEDIA_INVALID_IMAGE",
   });
@@ -488,7 +489,7 @@ test("main admin can reorder the complete active gallery without accepting stora
   assert.equal(db.audits[0].action, "gallery-order");
 });
 
-test("main admin can update a gallery caption with a 24-character audit target ID", async t => {
+test("main admin can update gallery text and event metadata", async t => {
   const previousOrigin = process.env.APP_ORIGIN;
   process.env.APP_ORIGIN = APP_ORIGIN;
   t.after(() => {
@@ -520,13 +521,23 @@ test("main admin can update a gallery caption with a 24-character audit target I
   const handler = createHandler({ getDatabase: async () => db });
   const response = createResponse();
   await handler(
-    createRequest("PATCH", `/api/admin/gallery/${photo._id}`, { caption: "Deskripsi baru" }, token),
+    createRequest("PATCH", `/api/admin/gallery/${photo._id}`, {
+      caption: "Deskripsi baru",
+      takenAt: "2024-08-12",
+      event: "Festival Layang-Layang",
+      location: " Ponorogo ",
+    }, token),
     response,
   );
 
   assert.equal(response.statusCode, 200);
   assert.equal(photo.caption, "Deskripsi baru");
+  assert.equal(photo.takenAt, "2024-08-12");
+  assert.equal(photo.event, "Festival Layang-Layang");
+  assert.equal(photo.location, "Ponorogo");
+  assert.equal(JSON.parse(response.body).photo.location, "Ponorogo");
   assert.equal(db.audits[0].action, "gallery-caption");
+  assert.equal(db.audits[1].action, "gallery-metadata");
   assert.equal(db.audits[0].targetId, photo._id.toString());
   assert.equal(COLLECTION_SCHEMAS.media_audit.properties.targetId.maxLength, 24);
 });

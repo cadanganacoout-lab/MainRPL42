@@ -140,7 +140,7 @@ export function SiteHeader({ activePage, introMode = false }) {
     if (!main) return undefined;
 
     function updateIntroState() {
-      const welcome = document.querySelector(".welcome-hero");
+      const welcome = document.querySelector(".hero-gallery");
       setIntroPassed(Boolean(welcome && welcome.getBoundingClientRect().bottom <= 0));
     }
 
@@ -223,11 +223,20 @@ export function SiteHeader({ activePage, introMode = false }) {
     <>
       <header
         className={`site-header${introMode ? ` site-header--intro${introPassed ? " is-intro-passed" : ""}` : ""}`}
-        aria-hidden={introMode && !introPassed ? true : undefined}
-        inert={introMode && !introPassed}
       >
         <div className="navwrap">
-          <a href="#/beranda" className="brand" onClick={() => setMenuOpen(false)}>
+          <a
+            href="#/beranda"
+            className="brand"
+            onClick={event => {
+              setMenuOpen(false);
+              if (window.location.pathname.startsWith("/gallery/")) {
+                event.preventDefault();
+                window.history.pushState(null, "", "/#/beranda");
+                window.dispatchEvent(new PopStateEvent("popstate"));
+              }
+            }}
+          >
             <img className="brand-logo" src={classLogo} alt="" width="40" height="40" />
             <span>
               XI RPL
@@ -251,7 +260,7 @@ export function SiteHeader({ activePage, introMode = false }) {
                 group: "pages",
                 label: navMenus.exploreLabel,
                 links: navMenus.exploreLinks,
-                isActive: ["siswa", "guru", "galeri", "video"].includes(activePage),
+                isActive: ["siswa", "guru", "galeri", "video", "chat"].includes(activePage),
               },
             ].map(({ group, label, links, isActive }) => (
               <details className="nav-picker" data-group={group} key={group}>
@@ -371,10 +380,7 @@ export function SiteFooter({ isHome = false }) {
   useEffect(() => {
     const wordmark = wordmarkRef.current;
     if (!wordmark) return undefined;
-    if (
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-      typeof IntersectionObserver === "undefined"
-    ) {
+    if (typeof IntersectionObserver === "undefined") {
       setWordmarkVisible(true);
       return undefined;
     }

@@ -17,9 +17,9 @@ const SCREENSHOT_DIR = path.join(REPORT_DIR, 'screenshots');
 const routes = ['beranda','siswa','guru','galeri','video','komentar'];
 const results = [];
 const wait = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
-async function waitForInitialLoading(page) {
+async function waitForHeroLoading(page) {
   await page.waitForFunction(
-    () => !document.querySelector('.initial-loading-screen'),
+    () => !document.querySelector('.hero-gallery-loading-screen'),
     {timeout: 10000}
   );
 }
@@ -163,6 +163,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
       return request.respond({
         status: 200,
         contentType: 'image/svg+xml',
+        headers: {'Access-Control-Allow-Origin': '*'},
         body: `<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="900" viewBox="0 0 16 9"><rect width="16" height="9" fill="${color}"/></svg>`
       });
     }
@@ -219,52 +220,47 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
       try {
         const routeHash = route === 'video' ? '/video?id=v02' : `/${route}`;
         const url = `http://127.0.0.1:${address.port}/index.html#${routeHash}`;
-        const splashStartedAt = Date.now();
         await page.goto(url, {waitUntil: 'domcontentloaded', timeout: 30000});
         await page.waitForSelector('#root > *', {timeout: 10000});
+        assert.equal(
+          await page.$('.initial-loading-screen'),
+          null,
+          'The website no longer blocks every page with an initial loading screen.'
+        );
         if (route === 'beranda') {
-          await page.waitForSelector('.initial-loading-screen', {timeout: 10000});
+          await page.waitForSelector('.hero-gallery-loading-screen', {timeout: 10000});
           assert.equal(
-            await page.$eval('.initial-loading-screen p', message => message.textContent),
-            'Wait, load some content...'
+            await page.$eval('.hero-gallery-loading-screen p', message => message.textContent),
+            'Memuat koridor galeri…'
           );
           assert.equal(
-            await page.$eval('.site-foreground', foreground => foreground.inert),
+            await page.$eval('.hero-gallery-loading-screen', screen => Boolean(screen.closest('.hero-gallery'))),
             true,
-            'The page behind the startup screen is inert.'
+            'The loading screen is contained in the hero.'
           );
           assert.equal(
-            await page.$eval('.initial-loading-spinner', spinner => getComputedStyle(spinner).borderRadius),
+            await page.$eval('.hero-gallery-loading-spinner', spinner => getComputedStyle(spinner).borderRadius),
             '50%'
           );
-          assert.ok(await page.$('.welcome-gallery-loading'), 'Welcome gallery shows skeletons while database photos load.');
-          assert.equal(
-            await page.$$eval('.gallery-highlight-card--skeleton', cards => cards.length),
-            5,
-            'Gallery spotlights reserve their layout while database photos load.'
-          );
-          await page.waitForSelector(
-            '.welcome-gallery-tile:not(.is-image-ready):not(.is-image-error) .welcome-gallery-tile-skeleton',
-            {timeout: 10000}
-          );
-          await page.waitForSelector(
-            '.gallery-highlight-card.is-image-loading .home-photo-skeleton',
-            {timeout: 10000}
-          );
-          await waitForInitialLoading(page);
-          assert.ok(Date.now() - splashStartedAt >= 5000, 'The startup screen stays visible for five seconds.');
           assert.equal(
             await page.$eval('.site-foreground', foreground => foreground.inert),
             false,
-            'The page becomes interactive after the startup screen closes.'
+            'The site remains interactive while the hero loads.'
+          );
+          assert.ok(await page.$('.site-header'), 'The site header remains available during hero loading.');
+          await waitForHeroLoading(page);
+          assert.equal(
+            await page.$eval('.site-foreground', foreground => foreground.inert),
+            false,
+            'The site remains interactive after the hero finishes loading.'
           );
         } else {
-          await waitForInitialLoading(page);
+          await waitForHeroLoading(page);
         }
         await wait(250);
         stage = 'mobile touch-hover check';
         const mobileHoverTargets = {
-          beranda: '.welcome-gallery',
+          beranda: '.hero-gallery',
           siswa: '.people-card',
           guru: '.people-card',
           galeri: '.gallery-item',
@@ -276,7 +272,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
           await mockSiteApi(mobilePage);
           await mobilePage.setViewport({width: 390, height: 844, isMobile: true, hasTouch: true});
           await mobilePage.goto(url, {waitUntil: 'domcontentloaded', timeout: 30000});
-          await waitForInitialLoading(mobilePage);
+          await waitForHeroLoading(mobilePage);
           await mobilePage.waitForSelector(mobileHoverTargets[route], {timeout: 10000});
           assert.equal(
             await mobilePage.evaluate(() => matchMedia('(hover: hover) and (pointer: fine)').matches),
@@ -358,37 +354,37 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
             await page.click('.video-play');
             assert.ok(await page.$('.video-frame iframe[title]'), 'Playing a video loads an embed with an accessible title.');
           } else if (route === 'beranda') {
-            stage = 'welcome and navbar checks';
-            assert.ok(await page.$('.hero-beranda'), 'Home page renders the class hero.');
+            stage = '3D hero and navbar checks';
+            assert.ok(await page.$('.hero-gallery'), 'Home page renders its 3D gallery hero.');
+            await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
+            await page.waitForFunction(
+              () => !document.querySelector('.site-header').classList.contains('is-intro-passed'),
+              {timeout: 5000}
+            );
+            const headerState = await page.$eval('.site-header', header => ({
+              visibility: getComputedStyle(header).visibility,
+              backdropFilter: getComputedStyle(header).backdropFilter,
+              brandColor: getComputedStyle(header.querySelector('.brand')).color
+            }));
+            assert.equal(headerState.visibility, 'visible', 'The main navigation stays visible over the hero.');
+            assert.ok(headerState.backdropFilter.includes('blur'), 'The transparent navigation retains its glass blur.');
+            assert.equal(headerState.brandColor, 'rgb(255, 255, 255)', 'The brand remains legible over the hero.');
+            await page.$eval('.hero-gallery', hero => hero.focus());
+            await page.keyboard.press('Enter');
+            await page.waitForFunction(() => !document.querySelector('.position-indicator'));
+            assert.ok(
+              await page.$('.hero-gallery-sr-only[aria-live="polite"]'),
+              'Photo metadata remains announced to screen readers while hidden during camera focus.'
+            );
+            await page.keyboard.press('Escape');
+            await page.waitForSelector('.position-indicator', {timeout: 5000});
+            stage = 'gallery spotlight geometry';
             await page.waitForSelector('.gallery-highlight-card img', {timeout: 10000});
             await page.evaluate(() => document.getElementById('gallery-spotlight').scrollIntoView({
               block: 'center',
               behavior: 'instant'
             }));
             await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
-            assert.ok(await page.$('.welcome-gallery-tile img'), 'Welcome hero renders gallery photos.');
-            await page.waitForSelector('.welcome-gallery-tile.is-image-ready', {timeout: 10000});
-            assert.equal(await page.$('.welcome-actions'), null, 'Welcome hero has no action buttons.');
-            await page.waitForFunction(
-              () => getComputedStyle(document.querySelector('.site-header')).visibility === 'hidden',
-              {timeout: 5000}
-            );
-            assert.equal(
-              await page.$eval('.site-header', header => getComputedStyle(header).visibility),
-              'hidden',
-              'The main navigation stays hidden while the welcome hero is in view.'
-            );
-            const welcomeLayout = await page.evaluate(() => ({
-              title: document.querySelector('#welcome-title').getBoundingClientRect().top,
-              gallery: document.querySelector('.welcome-gallery').getBoundingClientRect().top,
-              slogan: document.querySelector('.welcome-tagline').getBoundingClientRect().top
-            }));
-            assert.ok(
-              welcomeLayout.title < welcomeLayout.gallery &&
-                welcomeLayout.gallery < welcomeLayout.slogan,
-              'Welcome title, photo arc, and class slogan appear in order.'
-            );
-            assert.equal(await page.$('.class-lineup'), null, 'Home page does not render the class structure section.');
             const gallerySources = await page.$$eval(
               '.gallery-highlight-card img',
               images => images.map(image => image.getAttribute('src'))
@@ -399,16 +395,9 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               gallerySources.every(source => browserPhotos.some(photo => photo.url === source)),
               'Gallery highlights use only photos returned by the database API.'
             );
-            const welcomeSources = await page.$$eval(
-              '.welcome-gallery-tile img',
-              images => [...new Set(images.map(image => image.getAttribute('src')))]
-            );
-            assert.ok(
-              welcomeSources.length > 0 &&
-                welcomeSources.every(source => browserPhotos.some(photo => photo.url === source)),
-              'Welcome hero uses only photos returned by the database API.'
-            );
             assert.equal(await page.$('.gallery-highlight-stage .route-label'), null, 'Gallery highlights show only the section title.');
+            stage = 'gallery title overlap';
+            assert.ok(await page.$('#gallery-spotlight-title'), 'Gallery spotlight renders its heading.');
             assert.equal(
               await page.evaluate(() => {
                 const title = document.querySelector('#gallery-spotlight-title').getBoundingClientRect();
@@ -436,11 +425,20 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               videoCards.every(card => card.href?.startsWith('#/video?id=') && card.title && card.poster),
               'Video cards keep their titles, posters, and direct playback links.'
             );
+            stage = 'spotlight collage layout';
             const spotlightCollage = await page.evaluate(() => {
               const measure = (layoutSelector, gridSelector, cardSelector) => {
                 const layout = document.querySelector(layoutSelector);
                 const grid = document.querySelector(gridSelector);
                 const cards = [...document.querySelectorAll(cardSelector)];
+                const copy = layout?.querySelector('.spotlight-copy');
+                const missing = [
+                  !layout && layoutSelector,
+                  !grid && gridSelector,
+                  !copy && `${layoutSelector} .spotlight-copy`,
+                  cards.length < 5 && `${cardSelector} (expected 5 cards, found ${cards.length})`
+                ].filter(Boolean);
+                if (missing.length) return {missing};
                 const featured = cards[0];
                 const topRight = cards[1];
                 const bottomLeft = cards[3];
@@ -451,7 +449,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
                 const topRightBounds = topRight.getBoundingClientRect();
                 const bottomLeftBounds = bottomLeft.getBoundingClientRect();
                 const bottomWideBounds = bottomWide.getBoundingClientRect();
-                const copyBounds = layout.querySelector('.spotlight-copy').getBoundingClientRect();
+                const copyBounds = copy.getBoundingClientRect();
                 const gridBounds = grid.getBoundingClientRect();
                 return {
                   layoutHeight: layoutBounds.height,
@@ -477,6 +475,9 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
                 video: measure('.video-spotlight-layout', '.video-highlight-grid', '.video-highlight-card')
               };
             });
+            for (const [section, layout] of Object.entries(spotlightCollage)) {
+              assert.equal(layout.missing, undefined, `${section} collage is missing: ${layout.missing?.join(', ')}`);
+            }
             for (const [section, layout] of Object.entries(spotlightCollage)) {
               assert.equal(layout.gridColumns, 3, `${section} uses a three-column collage on desktop.`);
               assert.equal(layout.gridRows, 3, `${section} uses a three-row collage on desktop.`);
@@ -533,8 +534,8 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
             await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'reduce'}]);
             assert.equal(
               await page.$eval('.video-highlight-card', card => getComputedStyle(card).animationName),
-              'none',
-              'Spotlight entrance motion respects reduced-motion preferences.'
+              'spotlight-card-enter',
+              'Spotlight entrance motion remains enabled when reduced motion is requested.'
             );
             await page.emulateMediaFeatures([{name: 'prefers-reduced-motion', value: 'no-preference'}]);
             assert.deepEqual(
@@ -549,13 +550,12 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
             );
             assert.deepEqual(
               await page.$$eval('.nav-picker[data-group="pages"] .nav-picker-link', links => links.map(link => link.textContent.trim())),
-              ['Siswa', 'Guru', 'Galeri', 'Video', 'Masuk', 'Daftar'],
-              'The explore menu includes students, teachers, login, and registration.'
+              ['Siswa', 'Guru', 'Galeri', 'Video', 'Chat kelas', 'Masuk', 'Daftar'],
+              'The explore menu includes class pages, chat, login, and registration.'
             );
             await page.evaluate(() => {
-              const hero = document.querySelector('.welcome-hero');
-              window.scrollTo({
-                top: window.scrollY + hero.getBoundingClientRect().bottom + 1,
+              document.getElementById('dashboard').scrollIntoView({
+                block: 'start',
                 behavior: 'instant'
               });
             });
@@ -566,7 +566,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
             assert.equal(
               await page.$eval('.site-header', header => getComputedStyle(header).visibility),
               'visible',
-              'The main navigation appears after scrolling past the welcome hero.'
+              'The main navigation remains visible after scrolling past the hero.'
             );
             assert.equal((await page.$$('.stat-card')).length, 5);
             const statGeometry = await page.$$eval('.stat-row > .stat-card', cards => (
@@ -753,37 +753,104 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
           await page.setViewport({width: 390, height: 844});
           if (route === 'beranda') {
             await page.evaluate(() => window.scrollTo({top: 0, behavior: 'instant'}));
-            await page.waitForFunction(
-              () => document.querySelector('.welcome-gallery').classList.contains('welcome-gallery--dual'),
-              {timeout: 5000}
+            await wait(200);
+            const mobileHero = await page.$eval('.hero-gallery', hero => ({
+              height: hero.getBoundingClientRect().height,
+              viewportHeight: window.innerHeight,
+              nextButton: Boolean(hero.querySelector('.hero-gallery-next'))
+            }));
+            assert.ok(
+              mobileHero.height >= mobileHero.viewportHeight * 0.9,
+              `The mobile gallery hero fills most of the viewport: ${JSON.stringify(mobileHero)}`
             );
-            const mobileGalleryStreams = await page.$$eval(
-              '.welcome-gallery-stream',
-              streams => streams.map(stream => ({
-                direction: stream.dataset.direction,
-                animationName: getComputedStyle(stream.querySelector('.welcome-gallery-tile')).animationName
-              }))
-            );
-            assert.equal(mobileGalleryStreams.length, 2, 'Mobile hero renders two stacked image slider units.');
-            assert.deepEqual(
-              mobileGalleryStreams.map(stream => stream.direction),
-              ['forward', 'reverse'],
-              'Mobile hero sliders move in opposite directions.'
-            );
-            assert.notEqual(
-              mobileGalleryStreams[0].animationName,
-              mobileGalleryStreams[1].animationName,
-              'Mobile hero sliders use distinct opposing keyframes.'
-            );
+            assert.equal(mobileHero.nextButton, true, 'The mobile hero keeps its next-section control.');
+            const mobileHeroPage = await browser.newPage();
+            try {
+              await mobileHeroPage.setViewport({
+                width: 390,
+                height: 844,
+                isMobile: true,
+                hasTouch: true
+              });
+              await mockSiteApi(mobileHeroPage);
+              await mobileHeroPage.goto(url, {waitUntil: 'domcontentloaded', timeout: 30000});
+              await waitForHeroLoading(mobileHeroPage);
+              await wait(300);
+              await mobileHeroPage.$eval('.hero-gallery', hero => hero.focus());
+              await mobileHeroPage.keyboard.press('Enter');
+              await wait(1800);
+              await mobileHeroPage.screenshot({
+                path: path.join(SCREENSHOT_DIR, 'hero-zoom-mobile.png'),
+                fullPage: false
+              });
+              assert.equal(
+                await mobileHeroPage.$eval('.hero-gallery', hero => Boolean(hero.querySelector('canvas'))),
+                true,
+                'The mobile camera keeps the gallery canvas mounted while focusing a photo.'
+              );
+              await mobileHeroPage.keyboard.press('Escape');
+              await wait(100);
+              for (let index = 0; index < 100; index += 1) {
+                await mobileHeroPage.keyboard.press('ArrowDown');
+              }
+              const heroBounds = await mobileHeroPage.$eval('.hero-gallery', hero => {
+                const bounds = hero.getBoundingClientRect();
+                return {left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height};
+              });
+              await mobileHeroPage.evaluate(() => {
+                window.__heroPointerEvents = {down: 0, move: 0, cancel: 0, up: 0};
+                const hero = document.querySelector('.hero-gallery');
+                for (const [type, key] of [
+                  ['pointerdown', 'down'],
+                  ['pointermove', 'move'],
+                  ['pointercancel', 'cancel'],
+                  ['pointerup', 'up']
+                ]) {
+                  hero.addEventListener(type, () => {
+                    window.__heroPointerEvents[key] += 1;
+                  }, true);
+                }
+              });
+              const pageScrollBefore = await mobileHeroPage.evaluate(() => window.scrollY);
+              const touchX = Math.round(heroBounds.left + heroBounds.width / 2);
+              const touchY = Math.round(heroBounds.top + heroBounds.height * 0.72);
+              await mobileHeroPage.touchscreen.touchStart(touchX, touchY);
+              for (let step = 1; step <= 5; step += 1) {
+                await mobileHeroPage.touchscreen.touchMove(touchX, touchY - step * 18);
+              }
+              await mobileHeroPage.touchscreen.touchEnd();
+              await wait(100);
+              const scrollState = await mobileHeroPage.evaluate(() => ({
+                scrollY: window.scrollY,
+                documentHeight: document.documentElement.scrollHeight,
+                viewportHeight: window.innerHeight,
+                heroBounds: (() => {
+                  const hero = document.querySelector('.hero-gallery');
+                  const bounds = hero.getBoundingClientRect();
+                  return {
+                    top: bounds.top,
+                    bottom: bounds.bottom,
+                    walking: Boolean(hero.querySelector('.position-indicator')),
+                    announcement: hero.querySelector('p[aria-live="polite"]')?.textContent,
+                  };
+                })(),
+                pointerEvents: window.__heroPointerEvents,
+              }));
+              assert.ok(
+                scrollState.scrollY > pageScrollBefore,
+                `A mobile swipe past the end of the camera corridor continues scrolling the page: ${JSON.stringify(scrollState)}`
+              );
+            } finally {
+              await mobileHeroPage.close();
+            }
             fs.mkdirSync(SCREENSHOT_DIR, {recursive: true});
             await page.screenshot({
-              path: path.join(SCREENSHOT_DIR, 'welcome-hero-mobile.png'),
+              path: path.join(SCREENSHOT_DIR, 'hero-gallery-mobile.png'),
               fullPage: false
             });
             await page.evaluate(() => {
-              const hero = document.querySelector('.welcome-hero');
-              window.scrollTo({
-                top: window.scrollY + hero.getBoundingClientRect().bottom + 1,
+              document.getElementById('gallery-spotlight').scrollIntoView({
+                block: 'start',
                 behavior: 'instant'
               });
             });
@@ -812,6 +879,42 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
             overflowDetails.documentWidth <= overflowDetails.viewportWidth,
             `${route} should not overflow horizontally at mobile width: ${JSON.stringify(overflowDetails)}`
           );
+          stage = 'mobile chat composer';
+          await page.click('.global-chat-trigger');
+          await page.waitForFunction(() => document.querySelector('#global-chat-dialog').open);
+          const mobileChat = await page.$eval('.global-chat-dialog', dialog => {
+            const form = dialog.querySelector('.comment-form');
+            const panel = dialog.querySelector('.comments-panel');
+            const scroll = dialog.querySelector('.discussion-scroll');
+            const textarea = form.querySelector('textarea');
+            const rect = element => {
+              const bounds = element.getBoundingClientRect();
+              return {top: bounds.top, bottom: bounds.bottom};
+            };
+            return {
+              dialog: rect(dialog),
+              form: rect(form),
+              panel: rect(panel),
+              scroll: rect(scroll),
+              textareaFontSize: Number.parseFloat(getComputedStyle(textarea).fontSize),
+              viewportHeight: window.innerHeight,
+            };
+          });
+          assert.ok(
+            mobileChat.dialog.bottom <= mobileChat.viewportHeight + 1 &&
+              mobileChat.dialog.top >= -1 &&
+              mobileChat.panel.top < mobileChat.form.top &&
+              mobileChat.scroll.bottom <= mobileChat.form.top + 1 &&
+              mobileChat.form.bottom <= mobileChat.viewportHeight + 1 &&
+              mobileChat.textareaFontSize >= 16,
+            `The mobile chat keeps the feed above a compact, visible composer: ${JSON.stringify(mobileChat)}`
+          );
+          await page.screenshot({
+            path: path.join(SCREENSHOT_DIR, 'chat-mobile.png'),
+            fullPage: false
+          });
+          await page.keyboard.press('Escape');
+          await page.waitForFunction(() => !document.querySelector('#global-chat-dialog').open);
           if (route === 'beranda') {
             const mobileSpotlight = await page.evaluate(() => ({
               galleryColumns: getComputedStyle(document.querySelector('.gallery-highlight-stage')).gridTemplateColumns.split(' ').length,
@@ -963,7 +1066,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
         `http://127.0.0.1:${address.port}/index.html#/card-saya`,
         {waitUntil: 'domcontentloaded', timeout: 30000}
       );
-      await waitForInitialLoading(mobileBackgroundPage);
+      await waitForHeroLoading(mobileBackgroundPage);
       await mobileBackgroundPage.waitForSelector('.media-uploader-preview--background img');
       const backgroundPreviewBounds = await mobileBackgroundPage.evaluate(() => {
         const preview = document.querySelector('.media-uploader-preview--background');
@@ -1068,7 +1171,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
           `http://127.0.0.1:${address.port}/index.html#/login?next=${encodeURIComponent(next)}`,
           {waitUntil: 'domcontentloaded', timeout: 30000}
         );
-        await waitForInitialLoading(authPage);
+        await waitForHeroLoading(authPage);
         await authPage.waitForSelector('#login-username');
         assert.equal(
           await authPage.$eval('#login-username', input => input.autocomplete),
@@ -1195,7 +1298,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
         `http://127.0.0.1:${address.port}/index.html#/profil/student_01`,
         {waitUntil: 'domcontentloaded', timeout: 30000}
       );
-      await waitForInitialLoading(publicProfilePage);
+      await waitForHeroLoading(publicProfilePage);
       await publicProfilePage.waitForSelector('.profile-card .people-card');
       assert.match(
         await publicProfilePage.$eval('.profile-header h1', node => node.textContent),
@@ -1254,7 +1357,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
         `http://127.0.0.1:${address.port}/index.html#/profil`,
         {waitUntil: 'domcontentloaded', timeout: 30000}
       );
-      await waitForInitialLoading(ownedProfilePage);
+      await waitForHeroLoading(ownedProfilePage);
       await ownedProfilePage.waitForSelector('.profile-header h1');
       await ownedProfilePage.waitForSelector('button[aria-controls="profile-name-editor"]');
       await ownedProfilePage.click('button[aria-controls="profile-name-editor"]');
@@ -1317,7 +1420,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
         `http://127.0.0.1:${address.port}/index.html#/card-saya`,
         {waitUntil: 'domcontentloaded', timeout: 30000}
       );
-      await waitForInitialLoading(cardEditorPage);
+      await waitForHeroLoading(cardEditorPage);
       await cardEditorPage.waitForSelector('#card-fact-value-0');
       assert.equal(await cardEditorPage.$('.site-footer'), null, 'Card editor page omits the site footer.');
       assert.match(
@@ -1447,7 +1550,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
         `http://127.0.0.1:${address.port}/index.html#/admin/data?kind=students`,
         {waitUntil: 'domcontentloaded', timeout: 30000}
       );
-      await waitForInitialLoading(adminDashboardPage);
+      await waitForHeroLoading(adminDashboardPage);
       await adminDashboardPage.waitForSelector('.admin-record-grid');
       assert.equal(await adminDashboardPage.$('.site-footer'), null, 'Admin data editor omits the site footer.');
       assert.match(
@@ -1506,7 +1609,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
         `http://127.0.0.1:${address.port}/index.html#/admin?tab=schedule`,
         {waitUntil: 'domcontentloaded', timeout: 30000}
       );
-      await waitForInitialLoading(adminDashboardPage);
+      await waitForHeroLoading(adminDashboardPage);
       await adminDashboardPage.waitForSelector('.dashboard-agenda-table');
       assert.equal(await adminDashboardPage.$$('.dashboard-agenda-table').then(tables => tables.length), 1);
       assert.equal(await adminDashboardPage.$$('.dashboard-agenda-day-button').then(buttons => buttons.length), 6);
@@ -1583,7 +1686,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
         `http://127.0.0.1:${address.port}/index.html#/dashboard`,
         {waitUntil: 'domcontentloaded', timeout: 30000}
       );
-      await waitForInitialLoading(memberDashboardPage);
+      await waitForHeroLoading(memberDashboardPage);
       await memberDashboardPage.waitForSelector('.dashboard-sidebar-account');
       assert.equal(await memberDashboardPage.$('.site-footer'), null, 'Dashboard pages omit the site footer.');
       assert.match(

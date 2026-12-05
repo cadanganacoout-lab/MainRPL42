@@ -7,6 +7,10 @@
     {
       "source": "/api/:path*",
       "destination": "/api/[...path]?route=:path*"
+    },
+    {
+      "source": "/gallery/:slug",
+      "destination": "/index.html"
     }
   ],
   "headers": [

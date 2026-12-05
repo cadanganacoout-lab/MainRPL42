@@ -1,3 +1,4 @@
+const { isDeepStrictEqual } = require("node:util");
 const { closeDb, getDb } = require("../api/_lib/db");
 const { requireMongoConfig, readServerEnv } = require("../api/_lib/env");
 const { COLLECTION_SCHEMAS } = require("../api/_lib/collection-schemas");
@@ -12,12 +13,19 @@ const MEDIA_COLLECTIONS = [
 
 function parseArgs(args) {
   const databaseArg = args.find(argument => argument.startsWith("--confirm-db="));
+  const galleryLocationOnly = args.includes("--gallery-location-only");
+  const confirmProduction = args.includes("--confirm-production");
+  if (confirmProduction && !galleryLocationOnly) {
+    throw new Error("--confirm-production is only used for the gallery metadata migration.");
+  }
   if (args.includes("--dry-run") && args.includes("--apply")) {
     throw new Error("Choose either --dry-run or --apply.");
   }
   return {
     apply: args.includes("--apply"),
     confirmedDatabase: databaseArg?.slice("--confirm-db=".length),
+    galleryLocationOnly,
+    confirmProduction,
   };
 }
 
@@ -31,6 +39,37 @@ async function updateExistingValidator(db, name) {
     validationAction: "error",
   });
   return true;
+}
+
+async function updateGalleryMetadataValidator(db) {
+  const name = "gallery_photos";
+  const [existing] = await db.listCollections({ name }, { nameOnly: false }).toArray();
+  if (!existing) throw new Error(`Required collection is missing: ${name}`);
+
+  const currentValidator = existing.options?.validator;
+  const currentSchema = currentValidator?.$jsonSchema;
+  if (!currentValidator || !currentSchema || !currentSchema.properties) {
+    throw new Error(`Collection schema requires review: ${name}`);
+  }
+
+  const nextValidator = structuredClone(currentValidator);
+  const nextSchema = nextValidator.$jsonSchema;
+  for (const property of ["takenAt", "event", "location"]) {
+    const expected = COLLECTION_SCHEMAS.gallery_photos.properties[property];
+    const current = nextSchema.properties[property];
+    if (current !== undefined && !isDeepStrictEqual(current, expected)) {
+      throw new Error(`Collection schema requires review: ${name}.${property}`);
+    }
+    nextSchema.properties[property] = expected;
+  }
+
+  if (isDeepStrictEqual(currentValidator, nextValidator)) return [];
+
+  await db.command({
+    collMod: name,
+    validator: nextValidator,
+  });
+  return [name];
 }
 
 async function setupMediaCollections(db) {
@@ -59,17 +98,31 @@ async function runMigration({
   args = process.argv.slice(2),
   getDatabase = getDb,
   getEnv = readServerEnv,
+  getDatabaseName = () => requireMongoConfig().database,
 } = {}) {
   const options = parseArgs(args);
   const env = getEnv();
-  const { database } = requireMongoConfig();
+  const database = getDatabaseName();
   if (!options.apply) {
     return {
       mode: "dry-run",
       database,
       environment: env.MONGODB_ENVIRONMENT || "unset",
-      collections: Object.keys(COLLECTION_SCHEMAS),
+      collections: options.galleryLocationOnly
+        ? ["gallery_photos"]
+        : Object.keys(COLLECTION_SCHEMAS),
     };
+  }
+  if (options.galleryLocationOnly) {
+    if (env.MONGODB_ENVIRONMENT !== "production" || !options.confirmProduction) {
+      throw new Error("Gallery metadata schema migration requires production confirmation.");
+    }
+    if (options.confirmedDatabase !== database) {
+      throw new Error(`Apply requires --confirm-db=${database}.`);
+    }
+    const db = await getDatabase();
+    const validatorsUpdated = await updateGalleryMetadataValidator(db);
+    return { mode: "apply", validatorsUpdated };
   }
   if (env.MONGODB_ENVIRONMENT !== "development") {
     throw new Error("Media schema changes require MONGODB_ENVIRONMENT=development.");
@@ -80,7 +133,13 @@ async function runMigration({
 
   const db = await getDatabase();
   const validatorsUpdated = [];
-  for (const name of ["cards", "teachers", "media_audit"]) {
+  for (const name of [
+    "cards",
+    "teachers",
+    "gallery_photos",
+    "media_uploads",
+    "media_audit",
+  ]) {
     if (await updateExistingValidator(db, name)) validatorsUpdated.push(name);
   }
   const indexes = await setupMediaCollections(db);
@@ -114,5 +173,6 @@ module.exports = {
   parseArgs,
   runMigration,
   setupMediaCollections,
+  updateGalleryMetadataValidator,
   updateExistingValidator,
 };

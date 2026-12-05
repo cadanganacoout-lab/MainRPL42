@@ -44,7 +44,7 @@ function upstreamFailure(response, code) {
     "23514",
   ]);
   const safeCode = knownCodes.has(code) ? code : "UNKNOWN";
-  console.warn("Admin comment request rejected by Supabase.", {
+  console.warn("Comment request rejected by Supabase.", {
     status: response.status,
     code: safeCode,
   });
@@ -53,14 +53,14 @@ function upstreamFailure(response, code) {
     return new ApiError(
       502,
       "COMMENT_SCHEMA_MISSING",
-      "Supabase is missing the author_name column. Apply supabase/comments.sql to this project.",
+      "Supabase is missing the author_name column required by the discussion feed.",
     );
   }
   if (code === "PGRST205") {
     return new ApiError(
       502,
       "COMMENT_TABLE_MISSING",
-      "Supabase cannot find public.comments. Apply supabase/comments.sql to this project.",
+      "Supabase cannot find the public.comments table.",
     );
   }
   if (response.status === 401) {
@@ -74,7 +74,7 @@ function upstreamFailure(response, code) {
     return new ApiError(
       502,
       "COMMENT_SERVICE_PERMISSION",
-      "Supabase authenticated the request but denied table access. Re-run the grants in supabase/comments.sql, then retry.",
+      "Supabase authenticated the request but denied access to public.comments. Check the server role's table grants and policies.",
     );
   }
   if (code === "23503") {
@@ -157,5 +157,6 @@ module.exports = {
   handleAdminCommentRoute,
   isAdminCommentRoute,
   supabaseHeaders,
+  readUpstreamError,
   upstreamFailure,
 };

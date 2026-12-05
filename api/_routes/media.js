@@ -9,7 +9,11 @@ const {
   storagePathSchema,
   teacherIdSchema,
 } = require("../_lib/schemas");
-const { encodeWebp, SOURCE_MAX_BYTES } = require("../_lib/media-image");
+const {
+  encodeWebp,
+  readImageDimensions,
+  SOURCE_MAX_BYTES,
+} = require("../_lib/media-image");
 const {
   STORAGE_BUCKETS,
   createSignedUpload,
@@ -25,14 +29,26 @@ const uploadRequestSchema = z.object({
   contentType: z.enum(MIME_TYPES),
   sourceSize: z.number().int().min(1).max(SOURCE_MAX_BYTES),
 }).strict();
+const takenAtSchema = z.string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine(value => {
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  })
+  .refine(value => value <= new Date().toISOString().slice(0, 10));
 const galleryUploadRequestSchema = uploadRequestSchema.extend({
   caption: z.string().trim().min(1).max(500),
+  takenAt: takenAtSchema.optional(),
+  event: z.string().trim().min(1).max(60).optional(),
 }).strict();
 const finalizeRequestSchema = z.object({
   uploadId: z.string().regex(/^[a-f0-9]{24}$/i),
 }).strict();
 const galleryUpdateSchema = z.object({
   caption: z.string().trim().min(1).max(500).optional(),
+  takenAt: takenAtSchema.optional(),
+  event: z.string().trim().min(1).max(60).optional(),
+  location: z.string().trim().max(120).optional(),
   sortOrder: z.number().int().positive().max(10000).optional(),
 }).strict().refine(value => Object.keys(value).length > 0);
 const galleryOrderSchema = z.object({
@@ -230,6 +246,8 @@ async function createUploadIntent({
     sourceSize: input.sourceSize,
     contentType: input.contentType,
     ...(input.caption === undefined ? {} : { caption: input.caption }),
+    ...(input.takenAt === undefined ? {} : { takenAt: input.takenAt }),
+    ...(input.event === undefined ? {} : { event: input.event }),
     status: "pending",
     createdAt: now,
     expiresAt: new Date(now.getTime() + INTENT_LIFETIME_MS),
@@ -289,6 +307,7 @@ async function processUpload({
     : getBucket(config, mediaType);
   const finalPath = finalMediaPath(target.targetType, target.targetId);
   let webp;
+  let dimensions;
   try {
     const source = await downloadObject(
       config,
@@ -298,6 +317,7 @@ async function processUpload({
       SOURCE_MAX_BYTES,
     );
     webp = await encodeWebp(source, mediaType);
+    if (isGallery) dimensions = await readImageDimensions(webp);
     await uploadObject(config, fetchImpl, bucket, finalPath, webp);
   } catch (error) {
     await db.collection("media_uploads").updateOne(
@@ -331,6 +351,9 @@ async function processUpload({
       photo = {
         _id: new ObjectId(),
         caption: intent.caption,
+        ...(intent.takenAt ? { takenAt: intent.takenAt } : {}),
+        ...(intent.event ? { event: intent.event } : {}),
+        ...dimensions,
         url,
         path: finalPath,
         sortOrder,
@@ -486,6 +509,11 @@ function serializeGalleryPhoto(photo) {
     id: photo._id.toString(),
     caption: photo.caption,
     url: photo.url,
+    ...(photo.takenAt ? { takenAt: photo.takenAt } : {}),
+    ...(photo.event ? { event: photo.event } : {}),
+    ...(photo.location ? { location: photo.location } : {}),
+    ...(Number.isInteger(photo.width) ? { width: photo.width } : {}),
+    ...(Number.isInteger(photo.height) ? { height: photo.height } : {}),
     sortOrder: photo.sortOrder,
     isPublished: photo.isPublished,
     ...(photo.storageDeleted === false ? { storageDeleted: false } : {}),
@@ -537,6 +565,13 @@ async function updateGalleryPhoto({ request, response, db, id, session }) {
   );
   if (changes.caption !== undefined) {
     await auditAction(db, session.user._id, "gallery-caption", "gallery", photoId.toString(), "gallery");
+  }
+  if (
+    changes.takenAt !== undefined ||
+    changes.event !== undefined ||
+    changes.location !== undefined
+  ) {
+    await auditAction(db, session.user._id, "gallery-metadata", "gallery", photoId.toString(), "gallery");
   }
   if (changes.sortOrder !== undefined) {
     await auditAction(db, session.user._id, "gallery-order", "gallery", photoId.toString(), "gallery");

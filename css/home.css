@@ -179,11 +179,9 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .home-photo-skeleton::after,
-  .gallery-highlight-caption-skeleton::after {
-    animation: home-photo-shimmer 1.5s ease-in-out infinite;
-  }
+.home-photo-skeleton::after,
+.gallery-highlight-caption-skeleton::after {
+  animation: home-photo-shimmer 1.5s ease-in-out infinite;
 }
 
 .welcome-gallery-tile-skeleton {
@@ -674,12 +672,10 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .gallery-highlight-card,
-  .video-highlight-card {
-    animation: spotlight-card-enter 420ms ease-out backwards;
-    animation-delay: calc(var(--spotlight-index, 0) * 40ms);
-  }
+.gallery-highlight-card,
+.video-highlight-card {
+  animation: spotlight-card-enter 420ms ease-out backwards;
+  animation-delay: calc(var(--spotlight-index, 0) * 40ms);
 }
 
 .welcome-gallery-slice {
@@ -1343,12 +1339,10 @@
   background: var(--color-accent-strong);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .motivation-dot[aria-current="true"]::before {
-    transition:
-      width var(--dur-base) var(--ease-out),
-      background-color var(--dur-fast) ease-out;
-  }
+.motivation-dot[aria-current="true"]::before {
+  transition:
+    width var(--dur-base) var(--ease-out),
+    background-color var(--dur-fast) ease-out;
 }
 
 @media (hover: hover) and (pointer: fine) {
@@ -1591,30 +1585,5 @@
   .motivation-dots {
     justify-content: flex-start;
     margin-left: -4px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .motivation-quote,
-  .welcome-content,
-  .agenda-status--active .agenda-status-dot,
-  .dashboard-reveal.is-visible {
-    animation: none;
-    transition: none;
-  }
-
-  .welcome-gallery-tile {
-    animation-play-state: paused !important;
-  }
-
-  .gallery-highlight-card img,
-  .gallery-highlight-card:hover img,
-  .video-highlight-card:hover,
-  .video-highlight-card:hover .video-highlight-media img {
-    transform: none;
-  }
-
-  .video-highlight-card:hover .video-highlight-play-icon {
-    transform: translate(-50%, -50%);
   }
 }

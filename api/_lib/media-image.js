@@ -71,10 +71,22 @@ async function encodeWebp(input, mediaType) {
   );
 }
 
+async function readImageDimensions(input) {
+  const metadata = await sharp(input, {
+    failOn: "error",
+    limitInputPixels: MAX_INPUT_PIXELS,
+  }).metadata();
+  if (!Number.isInteger(metadata.width) || !Number.isInteger(metadata.height)) {
+    throw new ApiError(422, "MEDIA_INVALID_IMAGE", "The processed image dimensions are unavailable.");
+  }
+  return { width: metadata.width, height: metadata.height };
+}
+
 module.exports = {
   ACCEPTED_FORMATS,
   IMAGE_POLICIES,
   MAX_INPUT_PIXELS,
   SOURCE_MAX_BYTES,
   encodeWebp,
+  readImageDimensions,
 };

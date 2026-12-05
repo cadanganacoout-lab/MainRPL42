@@ -1,72 +1,11 @@
 /* ---------- Header ---------- */
 
-.initial-loading-screen {
-  position: fixed;
-  z-index: 1000;
-  inset: 0;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 1.25rem;
-  padding:
-    max(1.5rem, env(safe-area-inset-top))
-    max(1.5rem, env(safe-area-inset-right))
-    max(1.5rem, env(safe-area-inset-bottom))
-    max(1.5rem, env(safe-area-inset-left));
-  background: var(--color-canvas);
-  color: var(--color-text-primary);
-  text-align: center;
-}
-
-.initial-loading-screen p {
-  margin: 0;
-  color: var(--color-text-secondary);
-  font-size: 1rem;
-  text-wrap: pretty;
-}
-
-.initial-loading-spinner {
-  display: block;
-  inline-size: 3rem;
-  block-size: 3rem;
-  appearance: none;
-  border: 4px solid var(--color-border);
-  border-top-color: var(--color-accent);
-  border-radius: 50%;
-  background: transparent;
-  animation: initial-loading-spin 800ms linear infinite;
-}
-
-.initial-loading-spinner::-webkit-progress-bar {
-  background: transparent;
-}
-
-.initial-loading-spinner::-webkit-progress-value {
-  display: none;
-}
-
-.initial-loading-spinner::-moz-progress-bar {
-  background: transparent;
-}
-
-@keyframes initial-loading-spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .initial-loading-spinner {
-    animation: none;
-  }
-}
-
 .site-header {
   position: sticky;
   z-index: 20;
   top: 0;
-  background: color-mix(in srgb, var(--color-canvas) 80%, transparent);
-  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 85%, transparent);
+  background: color-mix(in srgb, var(--color-canvas) 25%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--color-border) 32%, transparent);
   -webkit-backdrop-filter: blur(18px) saturate(140%);
   backdrop-filter: blur(18px) saturate(140%);
 }
@@ -74,20 +13,29 @@
 .site-header--intro {
   position: fixed;
   inset: 0 0 auto;
-  visibility: hidden;
-  opacity: 0;
-  pointer-events: none;
-  transform: translateY(-100%);
+  background: color-mix(in srgb, var(--color-canvas) 25%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--color-border) 32%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
   transition:
-    transform 420ms var(--ease-out),
-    opacity 240ms ease-out;
+    background-color 240ms ease-out,
+    border-color 240ms ease-out,
+    -webkit-backdrop-filter 240ms ease-out,
+    backdrop-filter 240ms ease-out;
 }
 
 .site-header--intro.is-intro-passed {
-  visibility: visible;
-  opacity: 1;
-  pointer-events: auto;
-  transform: translateY(0);
+  background: color-mix(in srgb, var(--color-canvas) 25%, transparent);
+  border-bottom-color: color-mix(in srgb, var(--color-border) 32%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+}
+
+.site-header--intro:not(.is-intro-passed) .brand,
+.site-header--intro:not(.is-intro-passed) .brand small,
+.site-header--intro:not(.is-intro-passed) .nav-picker-trigger:not(.active) {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
 }
 
 .navwrap {
@@ -526,7 +474,13 @@
   box-shadow: var(--shadow-pop);
 }
 
+.global-chat-dialog:modal {
+  overscroll-behavior: contain;
+}
+
 .global-chat-dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
   background: color-mix(in srgb, var(--color-canvas) 72%, transparent);
 }
 
@@ -571,6 +525,92 @@
 .global-chat-dialog .discussion-scroll {
   height: min(44dvh, 460px);
   min-height: 220px;
+}
+
+@media (max-width: 767px) {
+  .global-chat-dialog {
+    width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+
+  .global-chat-dialog .home-discussion {
+    display: flex;
+    height: 100%;
+    min-height: 0;
+    flex-direction: column;
+    padding:
+      calc(60px + env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      0
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .global-chat-dialog .discussion-heading {
+    display: none;
+  }
+
+  .global-chat-dialog .comments-layout {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .global-chat-dialog .comments-panel {
+    display: flex;
+    min-height: 0;
+    flex: 1;
+    flex-direction: column;
+  }
+
+  .global-chat-dialog .discussion-scroll {
+    height: auto;
+    min-height: 0;
+    flex: 1;
+  }
+
+  .global-chat-dialog .comment-form {
+    flex: none;
+    padding:
+      10px
+      12px
+      calc(10px + env(safe-area-inset-bottom));
+  }
+
+  .global-chat-dialog .comment-form label {
+    margin-bottom: 6px;
+    font-size: 0.875rem;
+  }
+
+  .global-chat-dialog .comment-form textarea {
+    min-height: 48px;
+    max-height: 112px;
+    padding: 10px 12px;
+  }
+
+  .global-chat-dialog .comment-form-footer {
+    margin-top: 8px;
+  }
+
+  .global-chat-dialog .comment-notice {
+    min-height: 1em;
+    margin-top: 6px;
+  }
+
+  .global-chat-close {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 44px;
+    height: 44px;
+    float: none;
+    margin: 0;
+  }
 }
 
 @media (max-width: 380px) {
@@ -919,18 +959,4 @@
   .footer-navigation {
     grid-template-columns: 1fr;
   }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .footer-wordmark.is-revealed .footer-wordmark-letter {
-    animation: none;
-    transform: none;
-    opacity: 1;
-  }
-
-  .footer-wordmark-reflection {
-    opacity: 0.14;
-    transition: none;
-  }
-
 }

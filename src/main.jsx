@@ -22,6 +22,7 @@ import { HomePage } from "./pages/HomePage.jsx";
 import { StudentsPage } from "./pages/StudentsPage.jsx";
 import { TeachersPage } from "./pages/TeachersPage.jsx";
 import { VideosPage } from "./pages/VideosPage.jsx";
+import { ChatPage } from "./pages/ChatPage.jsx";
 import {
   authSearchParams,
   hashPathFromNext,
@@ -42,6 +43,7 @@ const pages = {
   galeri: GalleryPage,
   video: VideosPage,
   komentar: HomePage,
+  chat: ChatPage,
 };
 const pageTitles = {
   beranda: "Beranda",
@@ -50,6 +52,7 @@ const pageTitles = {
   galeri: "Galeri Kegiatan",
   video: "Video Kegiatan",
   komentar: "Ruang Diskusi",
+  chat: "Chat Kelas",
   login: "Masuk",
   daftar: "Daftar",
   "ganti-password": "Ganti Password",
@@ -63,6 +66,23 @@ function readRoute() {
   const hash = window.location.hash.replace(/^#/, "") || "/beranda";
   const [rawPath, ...queryParts] = hash.split("?");
   const pathname = rawPath.startsWith("/") ? rawPath : `/${rawPath}`;
+  const isHomeHash = !window.location.hash || pathname === "/beranda";
+  const galleryMatch = isHomeHash && window.location.pathname.match(/^\/gallery\/([^/]+)\/?$/);
+  if (galleryMatch) {
+    let gallerySlug = "";
+    try {
+      gallerySlug = decodeURIComponent(galleryMatch[1]);
+    } catch {
+      gallerySlug = "";
+    }
+    return {
+      page: "beranda",
+      pathname: `/gallery/${galleryMatch[1]}`,
+      search: "",
+      gallerySlug,
+      key: `/gallery/${galleryMatch[1]}`,
+    };
+  }
   const page = pathname.split("/").filter(Boolean)[0] || "beranda";
   return {
     page,
@@ -227,30 +247,30 @@ function RouteContent({ route }) {
     );
   }
   const Page = Object.hasOwn(pages, route.page) ? pages[route.page] : HomePage;
-  return <Page route={route.page} />;
+  return <Page route={route.page} gallerySlug={route.gallerySlug} />;
 }
 
 function SiteApplication() {
   const [route, setRoute] = useState(readRoute);
-  const [showInitialLoading, setShowInitialLoading] = useState(true);
   const previousPage = useRef(null);
-
-  useEffect(() => {
-    const timeoutId = window.setTimeout(() => setShowInitialLoading(false), 5000);
-    return () => window.clearTimeout(timeoutId);
-  }, []);
 
   useEffect(() => {
     function updateRoute() {
       setRoute(readRoute());
     }
     window.addEventListener("hashchange", updateRoute);
-    return () => window.removeEventListener("hashchange", updateRoute);
+    window.addEventListener("popstate", updateRoute);
+    return () => {
+      window.removeEventListener("hashchange", updateRoute);
+      window.removeEventListener("popstate", updateRoute);
+    };
   }, []);
 
   useEffect(() => {
     document.body.dataset.page = route.page;
-    document.title = `${pageTitles[route.page] || "Beranda"} — Kelas XI RPL`;
+    document.title = route.gallerySlug
+      ? "Galeri — Kelas XI RPL"
+      : `${pageTitles[route.page] || "Beranda"} — Kelas XI RPL`;
     if (
       previousPage.current !== null &&
       route.page !== previousPage.current &&
@@ -259,7 +279,7 @@ function SiteApplication() {
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
     previousPage.current = route.page;
-  }, [route.page]);
+  }, [route.gallerySlug, route.page]);
 
   useEffect(() => {
     if (route.page !== "beranda") return undefined;
@@ -272,9 +292,7 @@ function SiteApplication() {
       target.focus({ preventScroll: true });
       target.scrollIntoView({
         block: "start",
-        behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-          ? "instant"
-          : "smooth",
+        behavior: "smooth",
       });
     });
     return () => window.cancelAnimationFrame(frame);
@@ -290,7 +308,7 @@ function SiteApplication() {
   return (
     <>
       <StarfieldBackground />
-      <div className="site-foreground" inert={showInitialLoading}>
+      <div className="site-foreground">
         <a
           className="skip-link"
           href="#main"
@@ -313,15 +331,6 @@ function SiteApplication() {
         {!isDashboardPage && <SiteFooter isHome={route.page === "beranda"} />}
         <GlobalChatWidget routePage={route.page} />
       </div>
-      {showInitialLoading && (
-        <div className="initial-loading-screen" role="status" aria-live="polite">
-          <progress
-            className="initial-loading-spinner"
-            aria-label="Loading content"
-          />
-          <p>Wait, load some content...</p>
-        </div>
-      )}
     </>
   );
 }

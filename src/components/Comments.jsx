@@ -210,12 +210,11 @@ export function useCommentFeed({ limit } = {}) {
   }, [hasOlder, loadingOlder]);
 
   const insertComment = useCallback(async (content, parentId) => {
-    const client = clientRef.current;
-    if (!client) throw new Error("Komentar online belum siap. Periksa koneksi dan konfigurasi Supabase.");
-    const comment = { content };
-    if (parentId !== null) comment.parent_id = parentId;
-    const { error } = await client.from("comments").insert(comment);
-    if (error) throw error;
+    const payload = await apiRequest("/api/comments", {
+      method: "POST",
+      body: { content, parent_id: parentId },
+    });
+    if (payload.ok !== true) throw new Error("Respons komentar tidak valid.");
   }, []);
 
   const insertAdminComment = useCallback(async (content, parentId) => {

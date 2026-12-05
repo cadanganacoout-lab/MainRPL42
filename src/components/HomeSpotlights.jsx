@@ -232,7 +232,7 @@ function VideoHighlights() {
                 "video-highlight-card",
                 getCollageModifierClass("video-highlight-card", index, videoHighlights.length),
               ].join(" ")}
-              href={`#/video?id=${encodeURIComponent(video.id)}`}
+            href={`#/video?id=${encodeURIComponent(video.id)}`}
               key={video.id}
               style={{ "--spotlight-index": index }}
             >
