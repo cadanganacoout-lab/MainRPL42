@@ -758,6 +758,28 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
             await page.click('.global-chat-trigger');
           }
           await page.waitForFunction(() => document.querySelector('#global-chat-dialog').open);
+          await page.waitForFunction(
+            () => document.querySelector('#global-chat-dialog').getBoundingClientRect().left >= -1
+          );
+          const desktopChat = await page.$eval('#global-chat-dialog', dialog => {
+            const bounds = dialog.getBoundingClientRect();
+            return {
+              left: bounds.left,
+              width: bounds.width,
+              viewportWidth: window.innerWidth,
+              backdropFilter: getComputedStyle(dialog, '::backdrop').backdropFilter
+            };
+          });
+          assert.ok(
+            desktopChat.left === 0 &&
+              desktopChat.width < desktopChat.viewportWidth &&
+              desktopChat.backdropFilter.includes('blur('),
+            `Desktop chat opens as a left drawer over a blurred page: ${JSON.stringify(desktopChat)}`
+          );
+          await page.screenshot({
+            path: path.join(SCREENSHOT_DIR, 'chat-desktop.png'),
+            fullPage: false
+          });
           await page.keyboard.press('Escape');
           await page.waitForFunction(() => !document.querySelector('#global-chat-dialog').open);
           assert.equal(
@@ -898,6 +920,9 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
           stage = 'mobile chat composer';
           await page.click('.global-chat-trigger');
           await page.waitForFunction(() => document.querySelector('#global-chat-dialog').open);
+          await page.waitForFunction(
+            () => document.querySelector('#global-chat-dialog').getBoundingClientRect().left >= -1
+          );
           const mobileChat = await page.$eval('.global-chat-dialog', dialog => {
             const form = dialog.querySelector('.comment-form');
             const panel = dialog.querySelector('.comments-panel');
@@ -905,7 +930,7 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
             const textarea = form.querySelector('textarea');
             const rect = element => {
               const bounds = element.getBoundingClientRect();
-              return {top: bounds.top, bottom: bounds.bottom};
+              return {top: bounds.top, bottom: bounds.bottom, right: bounds.right};
             };
             return {
               dialog: rect(dialog),
@@ -914,6 +939,8 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               scroll: rect(scroll),
               textareaFontSize: Number.parseFloat(getComputedStyle(textarea).fontSize),
               viewportHeight: window.innerHeight,
+              viewportWidth: window.innerWidth,
+              backdropFilter: getComputedStyle(dialog, '::backdrop').backdropFilter
             };
           });
           assert.ok(
@@ -922,7 +949,9 @@ async function mockSiteApi(page, {galleryDelay = 0, imageDelay = 0} = {}) {
               mobileChat.panel.top < mobileChat.form.top &&
               mobileChat.scroll.bottom <= mobileChat.form.top + 1 &&
               mobileChat.form.bottom <= mobileChat.viewportHeight + 1 &&
-              mobileChat.textareaFontSize >= 16,
+              mobileChat.textareaFontSize >= 16 &&
+              Math.abs(mobileChat.dialog.right - mobileChat.viewportWidth) < 1 &&
+              mobileChat.backdropFilter === 'none',
             `The mobile chat keeps the feed above a compact, visible composer: ${JSON.stringify(mobileChat)}`
           );
           await page.screenshot({

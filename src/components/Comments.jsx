@@ -34,7 +34,10 @@ export function CommentCard({ comment, onReply }) {
     : "A";
 
   return (
-    <article className={`comment-card${comment.parent_id ? " comment-reply" : ""}`} data-comment-id={comment.id}>
+    <article
+      className={`comment-card${comment.parent_id ? " comment-reply" : ""}${comment.author_name ? " comment-admin-message" : ""}`}
+      data-comment-id={comment.id}
+    >
       <span className={`comment-avatar${comment.author_name ? " comment-avatar--admin" : ""}`} aria-hidden="true">{initials}</span>
       <div className="comment-main">
         <div className="comment-card-head">

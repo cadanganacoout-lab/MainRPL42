@@ -552,7 +552,9 @@ export function GlobalChatWidget({ routePage }) {
           triggerRef.current?.focus();
         }}
         onClick={event => {
-          if (event.target === event.currentTarget) setOpen(false);
+          if (event.target !== event.currentTarget) return;
+          const draft = dialogRef.current?.querySelector("#commentInput")?.value.trim();
+          if (!draft) setOpen(false);
         }}
       >
         <h2 className="visually-hidden" id="global-chat-title">{UI.header.chatTitle}</h2>
@@ -565,7 +567,7 @@ export function GlobalChatWidget({ routePage }) {
         >
           <span aria-hidden="true">×</span>
         </button>
-        {open && <CommentsSection />}
+        {open && <CommentsSection chatMode />}
       </dialog>
     </>
   );
